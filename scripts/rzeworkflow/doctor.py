@@ -1,0 +1,70 @@
+"""What's set up on this machine and what isn't. It changes nothing."""
+from __future__ import annotations
+
+import shutil
+
+from . import Problem, plugin_version, repos, settings, shell, terminals, version_tuple
+
+
+def machine(start):
+    for tool in ("git", "claude"):
+        found = shutil.which(tool)
+        yield bool(found), tool, found or "not on PATH"
+
+    try:
+        terminal = terminals.detect()
+        yield True, "terminal", terminal.name if terminal else "no tabs here: commands are printed for you to run"
+    except Problem as problem:
+        yield False, "terminal", str(problem)
+
+    root = settings.load().get("root")
+    try:
+        yield bool(root), "root", root or f"not set; {repos.find_root(start)} looks right: rze-workflow me set root <folder>"
+    except Problem as problem:
+        yield False, "root", str(problem)
+
+    try:
+        done = shell.installed()
+        yield done or None, "claude --coordinate", "installed" if done else "optional: rze-workflow shell install"
+    except Problem as problem:
+        yield None, "claude --coordinate", str(problem)
+
+
+def repository(repo):
+    need, have = repo.config.get("workflowVersion", "0"), plugin_version()
+    enough = version_tuple(need) <= version_tuple(have)
+    yield enough, "workflow version", f"{have}" + ("" if enough else f", but {repo.name} needs {need}: update the plugin")
+
+    guide = repo.path / ".claude" / "workflow" / "SETUP.md"
+    yield guide.is_file(), "SETUP.md", "its own steps are in it" if guide.is_file() else f"missing: {guide}"
+
+    if repo.config["linear"].get("archiveSweep"):
+        key, approved = settings.linear_key_file(), settings.load().get("approve-archive")
+        yield key.is_file(), "Linear API key", str(key) if key.is_file() else f"no file at {key}"
+        yield approved is not None, "archiving", {"yes": "approved", "no": "asks each time"}.get(
+            approved, "not decided: rze-workflow me set approve-archive yes|no")
+
+    for key, about in settings.local_keys(repo).items():
+        try:
+            yield True, key, settings.get_local(repo, key)
+        except Problem as problem:
+            yield False, key, f"{problem} ({about.get('about', '')})"
+
+
+def main(name, start) -> int:
+    sections = [("This machine", machine(start))]
+    try:
+        repo = repos.find(name, start)
+        sections.append((f"{repo.name} (Linear team {repo.team})", repository(repo)))
+    except Problem as problem:
+        if name:
+            raise
+        print(f"Checking the machine only: {problem}\n")
+    missing = 0
+    for title, checks in sections:
+        print(title)
+        for good, what, detail in checks:
+            missing += good is False
+            print(f"  {'ok  ' if good else 'note' if good is None else 'TODO'}  {what}: {detail}")
+    print(f"\n{missing} to do." if missing else "\nAll set.")
+    return 1 if missing else 0

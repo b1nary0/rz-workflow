@@ -1,0 +1,12 @@
+{
+  "name": "rze-workflow",
+  "description": "The shared RZE workflow plugin.",
+  "owner": { "name": "b1nary0" },
+  "plugins": [
+    {
+      "name": "rze",
+      "source": "./",
+      "description": "The shared RZE workflow: coordinators, Linear conventions, verification, audits and per-repository setup."
+    }
+  ]
+}

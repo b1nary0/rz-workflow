@@ -1,0 +1,9 @@
+{
+  "workflowVersion": "{{VERSION}}",
+  "linear": {
+    "workspace": "",
+    "team": "",
+    "archiveSweep": false
+  },
+  "localSettings": {}
+}

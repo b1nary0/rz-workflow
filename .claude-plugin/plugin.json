@@ -1,0 +1,7 @@
+{
+  "name": "rze",
+  "version": "0.1.0",
+  "description": "The shared RZE workflow: coordinators, Linear conventions, verification, audits and per-repository setup.",
+  "author": { "name": "b1nary0" },
+  "repository": "https://github.com/b1nary0/rze-workflow"
+}
