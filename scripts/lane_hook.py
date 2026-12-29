@@ -97,7 +97,9 @@ def main():
         what = "needs permission: " + message
 
     transcript = data.get("transcript_path") or previous.get("transcript", "")
-    state = {"session": os.environ.get("KONSOLE_DBUS_SESSION", "") or previous.get("session", ""),
+    # The tab: `lane run` names it in Windows Terminal, and Konsole names its own
+    session = os.environ.get("LANE_TAB") or os.environ.get("KONSOLE_DBUS_SESSION") or previous.get("session", "")
+    state = {"session": session,
              "transcript": transcript,
              "offset": os.path.getsize(transcript) if transcript and os.path.exists(transcript) else 0,
              "state": state_name, "event": event_name, "landed": landed, "landed_branch": landed_branch}

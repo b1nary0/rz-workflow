@@ -1,8 +1,8 @@
 """Opening a tab that runs a program. Everything that knows about one terminal is here.
 
 Each terminal has a name and open(title, folder, command, env), which raises Problem if the tab can't be opened. The
-command must end up running Claude. One whose tabs the lane watch can ask about and change says watches = True, and has
-sessions, shell, colour, formats, set_formats and progress too.
+command must end up running Claude. With changes=True the lane watch will change the tab's title later. Each also has what
+the lane watch uses to ask about its tabs and change them: sessions, shell, colour, formats, set_formats and progress.
 """
 from __future__ import annotations
 
@@ -58,20 +58,20 @@ exit 1
 
 class WindowsTerminal:
     name = "windows-terminal"
-    watches = False
 
     @staticmethod
     def available() -> bool:
         return os.name == "nt" and shutil.which("wt") is not None
 
     @staticmethod
-    def arguments(title: str, folder: Path, command: list[str]) -> list[str]:
+    def arguments(title: str, folder: Path, command: list[str], changes=False) -> list[str]:
         # -w 0 is the most recently used window, or a new one. A bare ";" would start another wt command.
-        parts = ["wt", "-w", "0", "new-tab", "--title", title, "--suppressApplicationTitle", "-d", str(folder), *command]
+        fixed = [] if changes else ["--suppressApplicationTitle"]
+        parts = ["wt", "-w", "0", "new-tab", "--title", title, *fixed, "-d", str(folder), *command]
         return [part.replace(";", "\\;") for part in parts]
 
-    def open(self, title, folder, command, env) -> None:
-        arguments = self.arguments(title, folder, command)
+    def open(self, title, folder, command, env, changes=False) -> None:
+        arguments = self.arguments(title, folder, command, changes)
         with self.keeping_tab():        # the new tab doesn't take the focus
             result = subprocess.run([shutil.which("wt"), *arguments[1:]], env=env)
             if result.returncode != 0:
@@ -100,11 +100,44 @@ class WindowsTerminal:
             keeper.wait()
             keeper.stdout.close()
 
+    # For the lane watch. A session is the name windows_tab.py gives a lane's tab, and what stands in for its shell is
+    # the `lane run` that draws it.
+
+    @staticmethod
+    def sessions() -> set[str] | None:
+        """The lanes' open tabs, or None if Windows can't say."""
+        from . import windows_tab
+        return windows_tab.open_tabs()
+
+    @staticmethod
+    def shell(session: str) -> str:
+        return session.rpartition("-")[2]
+
+    @staticmethod
+    def colour(session: str, colour: str) -> None:
+        from . import windows_tab
+        windows_tab.change(session, colour=colour)
+
+    @staticmethod
+    def formats(session: str) -> list[str]:
+        """None to remember: `lane run` knows the tab's own title."""
+        return []
+
+    @staticmethod
+    def set_formats(session: str, formats: list[str]) -> None:
+        from . import windows_tab
+        windows_tab.change(session, title=formats[0] if formats else None)
+
+    @staticmethod
+    def progress(shell: str, percent: int | None) -> None:
+        """0-100, or None to hide it. Windows Terminal draws a ring in the tab, not a bar."""
+        from . import windows_tab
+        windows_tab.change(windows_tab.PREFIX + shell, percent=percent)
+
 
 class Konsole:
     """Konsole's D-Bus API. It needs "Enable the security sensitive parts of the DBus API" turned on."""
     name = "konsole"
-    watches = True
 
     @staticmethod
     def program() -> str | None:
@@ -127,7 +160,7 @@ class Konsole:
         children = subprocess.run(["pgrep", "-a", "-P", shell], capture_output=True, text=True).stdout
         return any(Path(line.split()[1]).name == "claude" for line in children.splitlines() if len(line.split()) > 1)
 
-    def open(self, title, folder, command, env) -> None:
+    def open(self, title, folder, command, env, changes=False) -> None:     # its titles can always change
         window = os.environ["KONSOLE_DBUS_WINDOW"]
         here = self.call(window, "currentSession")
         session = self.call(window, "newSession", "", str(folder))

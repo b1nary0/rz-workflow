@@ -164,7 +164,7 @@ def start(repo, folder: Path, names: list[str], small=False, about=(), others=""
         print(f"can't open tabs in this terminal. Open one and run:\n{by_hand}")
         return 1
     try:
-        terminal.open(title(repo, lane), where, command, coordinate.clean_environment())
+        terminal.open(title(repo, lane), where, command, coordinate.clean_environment(), changes=True)
         if not coordinate.wait_for(title(repo, lane)):
             raise Problem("Claude isn't running yet. Look at its tab: it may be asking whether to trust the folder")
     except Problem as problem:
@@ -181,7 +181,11 @@ def run(folder: Path, lane: str, name: str) -> int:
     dev = ["--plugin-dir", os.environ["RZ_WORKFLOW_DEV"]] if os.environ.get("RZ_WORKFLOW_DEV") else []
     command = [claude, *dev, "--name", name, "--settings", str(folder / f"settings-{lane}.json"), text]
     if os.name == "nt":
-        return subprocess.call(command)
+        from . import windows_tab
+        with windows_tab.drawn(name) as tab:
+            # Claude's own titles would replace the ones drawn here
+            env = {**os.environ, "LANE_TAB": tab, "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1"} if tab else None
+            return subprocess.call(command, env=env)
     os.execv(claude, command)
 
 

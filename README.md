@@ -149,8 +149,9 @@ also runs without the plugin.
 ## Terminals
 
 Tabs open in Windows Terminal, or in Konsole with its "Enable the security sensitive parts of the DBus API" setting on.
-Anywhere else, the commands are printed for you to run. Lanes' tab colours, progress bars and closed-tab cleanup are
-Konsole only so far. To add one, write a class in `scripts/rzworkflow/terminals.py`.
+Anywhere else, the commands are printed for you to run. Both show each lane's state in its tab's colour, and the progress
+of its test runs: Konsole as a bar, Windows Terminal as a ring. To add a terminal, write a class in
+`scripts/rzworkflow/terminals.py`.
 
 To start the coordinators, run `claude "/rz:coordinate <repo>"` in the folder above your repositories. It's the same in
 every shell, and needs no setup. That session becomes the Lane Coordinator, and the Task Coordinator opens in a new tab.

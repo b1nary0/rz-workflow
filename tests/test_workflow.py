@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -16,7 +17,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import workflow  # noqa: E402
-from rzworkflow import Problem, archive, context, coordinate, coordinator_hook, doctor, lane_watch, lanes, repos, settings, statusline, terminals  # noqa: E402
+from rzworkflow import Problem, archive, context, coordinate, coordinator_hook, doctor, lane_watch, lanes, processes, repos, settings, statusline, terminals  # noqa: E402
 
 
 def git(*args):
@@ -34,6 +35,7 @@ class Case(unittest.TestCase):
                                                 "CLAUDE_CONFIG_DIR": str(self.tmp / "claude")}))
         os.environ.pop("RZ_WORKFLOW_DEV", None)
         os.environ.pop("CLAUDECODE", None)
+        os.environ.pop("WT_SESSION", None)      # or a test could redraw the tab the tests run in
 
     def patch(self, patcher):
         self.addCleanup(patcher.stop)
@@ -315,6 +317,11 @@ class Terminals(Case):
         self.assertIn("a\\;b", arguments)
         self.assertEqual(arguments[-1], "x\\;y")
 
+    def test_windows_terminal_lets_only_a_lanes_title_change(self):
+        for changes in (False, True):
+            arguments = terminals.WindowsTerminal.arguments("T", Path("a"), ["run"], changes)
+            self.assertEqual("--suppressApplicationTitle" in arguments, not changes)
+
     def test_windows_terminal_notes_the_tab_before_it_opens_one(self):
         steps, keeper = [], mock.Mock()
         keeper.stdout.readline.side_effect = lambda: steps.append("noted")
@@ -369,7 +376,7 @@ class Lanes(Case):
         self.wt = self.root / "One-AAA-1"
         self.up = self.patch(mock.patch.object(coordinate, "running", return_value=set()))
         self.terminal = mock.Mock()
-        self.terminal.open.side_effect = lambda title, *rest: self.up.return_value.add(title)
+        self.terminal.open.side_effect = lambda title, *rest, changes: self.up.return_value.add(title)
         self.patch(mock.patch.object(terminals, "detect", return_value=self.terminal))
 
     def write(self, text):
@@ -427,6 +434,21 @@ class Lanes(Case):
         ran = (call.call_args.args[0] if os.name == "nt" else execv.call_args.args[1])
         self.assertEqual(ran[1:3], ["--name", "AAA-1"])
         self.assertIn("You are lane AAA-1", ran[-1])
+
+    @unittest.skipUnless(os.name == "nt", "Windows Terminal")
+    def test_in_windows_terminal_the_session_knows_its_tab_and_leaves_the_title_alone(self):
+        from rzworkflow import windows_tab
+        self.lane("start", "AAA-1")
+        for tab in ("rz-lane-tab-7", None):
+            with mock.patch.object(coordinate, "claude", return_value="claude"), \
+                    mock.patch.object(windows_tab, "drawn", return_value=contextlib.nullcontext(tab)), \
+                    mock.patch.object(lanes.subprocess, "call", return_value=0) as call:
+                lanes.run(self.dir, "AAA-1", "AAA-1")
+            env = call.call_args.kwargs["env"]
+            if tab:
+                self.assertEqual((env["LANE_TAB"], env["CLAUDE_CODE_DISABLE_TERMINAL_TITLE"]), (tab, "1"))
+            else:
+                self.assertIsNone(env)      # another terminal: nothing changes
 
     def test_a_lane_that_lost_its_tab_can_start_again(self):
         self.lane("start", "AAA-1")
@@ -506,6 +528,10 @@ class Hook(Case):
             "AAA-1 waiting for you: Which colour → blue?", "AAA-1 needs permission: Claude needs your permission",
             "AAA-1 free: Landed.", "AAA-1 waiting for you: Next?"])
 
+    def test_a_tab_that_lane_run_named_is_recorded(self):
+        with mock.patch.dict(os.environ, {"LANE_TAB": "rz-lane-tab-7"}):
+            self.assertEqual(self.fire("SessionStart", source="startup")["session"], "rz-lane-tab-7")
+
     def test_done_outside_a_lane_does_nothing(self):
         os.environ.pop("LANE_DIR", None)
         with contextlib.redirect_stdout(io.StringIO()):
@@ -519,11 +545,10 @@ class Watching(Case):
         self.tabs.shell.return_value = "10"
         self.tabs.formats.return_value = ["%w", "%n"]
         self.commands = {}
-        self.patch(mock.patch.object(lane_watch, "process_table",
-                                     lambda: ({"10": ["11"], "11": list(self.commands)}, self.commands)))
-        self.patch(mock.patch.object(lane_watch, "claude_under", return_value=["11"]))
+        self.patch(mock.patch.object(processes, "running", lambda: processes.Processes(
+            {"10": ["11"], "11": list(self.commands)}, {"11": "claude"}, self.commands)))
         self.patch(mock.patch.object(lane_watch, "branch_of", return_value="AAA-9"))
-        self.watch = lane_watch.Watch(self.tmp, self.tabs, re.compile("run_tests"))
+        self.watch = lane_watch.Watch(self.tmp, self.tabs, re.compile("run_tests"), lambda lane: self.tmp / lane)
         self.transcript = self.tmp / "t.jsonl"
         self.transcript.write_text("")
 
@@ -559,11 +584,12 @@ class Watching(Case):
         self.assertEqual(self.colour(), ["working"])
 
     def test_waiting_on_its_own_shell_is_blue_but_a_permission_prompt_stays_red(self):
-        self.commands["12"] = "bash shell-snapshots/x"
-        self.record("attention")
-        self.assertEqual(self.colour(), ["shell"])
-        self.record("attention", "notify")
-        self.assertEqual(self.colour(), ["attention"])
+        for command in ("bash shell-snapshots/x", "pwsh.exe -NoProfile -NonInteractive -EncodedCommand dAB"):
+            self.commands["12"] = command
+            self.record("attention")
+            self.assertEqual(self.colour(), ["shell"])
+            self.record("attention", "notify")
+            self.assertEqual(self.colour(), ["attention"])
 
     def test_a_test_run_shows_its_progress_and_then_puts_the_tab_back(self):
         self.commands["12"] = "python run_tests.py"
@@ -596,19 +622,75 @@ class Watching(Case):
         self.assertEqual(lane_watch.newly_closed(self.tmp, set()), [])
 
     def test_a_terminal_that_cannot_be_watched_says_so(self):
-        for found in (None, terminals.WindowsTerminal()):
-            with mock.patch.object(terminals, "detect", return_value=found), self.assertRaisesRegex(Problem, "watched"):
-                lane_watch.terminal()
+        with mock.patch.object(terminals, "detect", return_value=None), self.assertRaisesRegex(Problem, "watched"):
+            lane_watch.terminal()
 
-    @unittest.skipUnless(Path("/proc/self/stat").exists(), "needs Linux's /proc")
-    def test_the_real_process_table(self):
-        mock.patch.stopall()
-        child = subprocess.Popen(["sleep", "30"])
+
+class RunningProcesses(Case):
+    def test_the_real_list(self):
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "a marker"])
         self.addCleanup(child.wait)
         self.addCleanup(child.kill)
-        children, commands = lane_watch.process_table()
-        self.assertIn(str(child.pid), children[str(os.getpid())])
-        self.assertEqual(commands[str(child.pid)], "sleep 30")
+        found, me, pid = processes.running(), str(os.getpid()), str(child.pid)
+        self.assertIn(pid, found.children[me])
+        self.assertIn(pid, found.under(me))
+        self.assertIn("a marker", found.commands[pid])
+        self.assertEqual(found.nearest(me, found.names[pid]), [pid])
+        self.assertIn("python", found.names[pid].lower())
+
+    def test_the_nearest_claude_is_the_lanes_not_one_it_started(self):
+        found = processes.Processes({"1": ["2", "3"], "2": ["4"], "4": ["5"]}, {"4": "claude", "5": "claude"}, {})
+        self.assertEqual(found.nearest("1", "claude"), ["4"])
+        self.assertEqual(found.nearest("", "claude"), [])
+
+    def test_a_list_that_goes_round_in_circles_ends(self):
+        found = processes.Processes({"0": ["0", "1"], "1": ["2"], "2": ["0", "1"]}, {}, {})
+        self.assertEqual(sorted(found.under("0")), ["1", "2"])
+        self.assertEqual(found.nearest("0", "claude"), [])
+
+
+@unittest.skipUnless(os.name == "nt", "Windows Terminal")
+class WindowsTab(Case):
+    def setUp(self):
+        super().setUp()
+        from rzworkflow import windows_tab
+        self.module = windows_tab
+
+    def test_only_a_colour_a_percentage_and_a_title_reach_the_tab(self):
+        for look, text in (({"colour": "#c0392b"}, "\x1b]4;264;rgb:c0/39/2b\x1b\\"),
+                           ({"percent": 41}, "\x1b]9;4;1;41\x07"), ({"percent": 900}, "\x1b]9;4;1;100\x07"),
+                           ({"percent": None}, "\x1b]9;4;0\x07"), ({"title": "A · 1/2"}, "\x1b]0;A · 1/2\x07"),
+                           ({"title": None}, "\x1b]0;AAA-1\x07"), ({"title": "a\x07\x1b]b"}, "\x1b]0;a]b\x07"),
+                           ({"other": "\x1b[2J"}, "")):
+            self.assertEqual(self.module.sequences(look, "AAA-1"), text)
+
+    def test_the_watchs_changes_arrive_and_nonsense_is_survived(self):
+        # A pipe of this test's own, with a stand-in for the tab's console
+        number = f"{os.getpid()}0000"
+        tab, drawn, arrived = self.module.PREFIX + number, [], threading.Semaphore(0)
+        listener = self.module.Listener(self.module.PIPES + tab, "AF_PIPE")
+        self.patch(mock.patch.object(self.module, "draw", lambda _, text: (drawn.append(text), arrived.release())))
+        threading.Thread(target=self.module.serve, args=(listener, None, "AAA-1"), daemon=True).start()
+        terminal = terminals.WindowsTerminal()
+        self.assertIn(tab, terminal.sessions())
+        self.assertEqual(terminal.shell(tab), number)
+        self.module.change(tab, colour="red; or worse")
+        terminal.colour(tab, "#3b8f5a")
+        terminal.progress(number, 7)
+        terminal.set_formats(tab, ["AAA-1 · 1/1 · 7%"] * 2)
+        terminal.set_formats(tab, terminal.formats(tab))
+        for _ in range(4):
+            self.assertTrue(arrived.acquire(timeout=10), drawn)
+        self.assertEqual(drawn, ["\x1b]4;264;rgb:3b/8f/5a\x1b\\", "\x1b]9;4;1;7\x07", "\x1b]0;AAA-1 · 1/1 · 7%\x07",
+                                 "\x1b]0;AAA-1\x07"])
+
+    def test_a_tab_that_has_closed_is_no_error(self):
+        self.module.change(self.module.PREFIX + "0", percent=1)
+        self.assertNotIn(self.module.PREFIX + "0", self.module.open_tabs())
+
+    def test_outside_windows_terminal_nothing_is_drawn(self):
+        with self.module.drawn("AAA-1") as tab:
+            self.assertIsNone(tab)
 
 
 class TestProgress(Case):

@@ -4,26 +4,26 @@ watch colours each lane's tab: red while it needs the user, orange while it's wo
 the user answered: a new answer in the lane's transcript after the point the hook recorded), blue while it has stopped
 but is waiting on one of its own shell commands, not the user, and green once it has landed and is free for more.
 
-While a lane runs its tests, its tab turns blue (unless a permission prompt is waiting) and gets a progress bar: tests
-finished out of the total, from <dir>/progress/<lane>.json; without that file it sweeps. With the file, the tab's label
-becomes "<issue ID> · <run>/<runs> · <percent>%". The tab's own title formats are saved first (also to
-<dir>/progress/<lane>.label.json, so a restart mid-run still has them) and put back exactly when the run ends. A test run
-is a process under the lane's Claude whose command line matches lanes.testRuns in the repository's config.json.
+While a lane runs its tests, its tab turns blue (unless a permission prompt is waiting) and gets a progress bar, or a
+ring in Windows Terminal: tests finished out of the total, from <dir>/progress/<lane>.json; without that file it sweeps.
+With the file, the tab's label becomes "<issue ID> · <run>/<runs> · <percent>%". The tab's own title formats are saved
+first (also to <dir>/progress/<lane>.label.json, so a restart mid-run still has them) and put back exactly when the run
+ends. A test run is a process under the lane's Claude whose command line matches lanes.testRuns in the repository's
+config.json.
 
 closed exits when a lane's tab has closed, so the coordinator can clean it up.
 
-Both need a terminal that can be asked about its tabs and told to change them. That's Konsole, on Linux.
+Both need a terminal that can be asked about its tabs and told to change them: Konsole or Windows Terminal.
 """
 from __future__ import annotations
 
 import json
-import os
 import re
 import subprocess
 import time
 from pathlib import Path
 
-from . import Problem, terminals
+from . import Problem, lanes, processes, terminals
 from .lane_state import answered
 
 COLOURS = {"attention": "#c0392b", "working": "#d68910", "shell": "#2f6fd0", "done": "#3b8f5a"}
@@ -34,70 +34,33 @@ ISSUE_ID = re.compile(r"^[A-Z][A-Z0-9]*-\d+$")
 
 def terminal():
     found = terminals.detect()
-    if found is None or not found.watches:
+    if found is None:
         raise Problem("this terminal's tabs can't be watched, so lanes get no colours and closed tabs go unnoticed. "
                       "Tell the user when a lane needs them, from attention.log")
     return found
 
 
-# Processes, from /proc
-
-def process_table():
-    """Each process's children and command line."""
-    children, commands = {}, {}
-    for entry in os.scandir("/proc"):
-        if not entry.name.isdigit():
-            continue
-        try:
-            with open(f"/proc/{entry.name}/stat", "rb") as f:
-                parent = int(f.read().rsplit(b")", 1)[1].split()[1])
-            with open(f"/proc/{entry.name}/cmdline", "rb") as f:
-                commands[entry.name] = f.read().replace(b"\0", b" ").decode(errors="replace").strip()
-        except (OSError, ValueError, IndexError):
-            continue
-        children.setdefault(str(parent), []).append(entry.name)
-    return children, commands
-
-
-def claude_under(shell: str) -> list[str]:
-    if not shell.isdigit():
-        return []
-    return subprocess.run(["pgrep", "-P", shell, "-x", "claude"], capture_output=True, text=True).stdout.split()
-
-
-def branch_of(pid: str) -> str:
-    try:
-        folder = os.readlink(f"/proc/{pid}/cwd")
-    except OSError:
-        return ""
-    return subprocess.run(["git", "-C", folder, "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
-
-
-def descendants(children, pid):
-    out, todo = [], list(children.get(pid, []))
-    while todo:
-        p = todo.pop()
-        out.append(p)
-        todo.extend(children.get(p, []))
-    return out
+def branch_of(folder: Path) -> str:
+    return subprocess.run(["git", "-C", str(folder), "branch", "--show-current"],
+                          capture_output=True, text=True).stdout.strip()
 
 
 def shell_running(table, claude) -> bool:
-    """True while the lane's Claude has a shell command running (Claude's Bash runs via shell-snapshots)."""
-    children, commands = table
-    return any("shell-snapshots" in commands.get(c, "") for pid in claude for c in children.get(pid, []))
+    """True while the lane's Claude has a shell command running: Bash runs via shell-snapshots, and PowerShell, which
+    Claude also uses on Windows, gets its command encoded."""
+    commands = [table.commands.get(c, "") for pid in claude for c in table.children.get(pid, [])]
+    return any("shell-snapshots" in c or ("-NonInteractive" in c and "-EncodedCommand" in c) for c in commands)
 
 
 def testing(table, claude, pattern) -> bool:
-    children, commands = table
-    return pattern is not None and any(pattern.search(commands.get(p, ""))
-                                       for pid in claude for p in descendants(children, pid))
+    return pattern is not None and any(pattern.search(table.commands.get(p, ""))
+                                       for pid in claude for p in table.under(pid))
 
 
 class Watch:
-    def __init__(self, folder: Path, tabs, pattern):
+    def __init__(self, folder: Path, tabs, pattern, worktree):
         self.state, self.progress = folder / "state", folder / "progress"
-        self.tabs, self.pattern = tabs, pattern
+        self.tabs, self.pattern, self.worktree = tabs, pattern, worktree     # worktree: a lane -> its folder
         self.state.mkdir(parents=True, exist_ok=True)
         self.shown = {}     # lane -> (session, what its colour shows)
         self.bars = {}      # lane -> its shell's pid, while its bar is up
@@ -105,7 +68,7 @@ class Watch:
         self.tick = 0
 
     def step(self) -> None:
-        table = process_table()
+        table = processes.running()
         files = list(self.state.glob("*.json"))
         for file in files:
             try:
@@ -129,7 +92,7 @@ class Watch:
         if not session:
             return
         shell = self.tabs.shell(session)
-        claude = claude_under(shell)
+        claude = table.nearest(shell, "claude")
         tests = bool(shell) and testing(table, claude, self.pattern)
         permission = state["state"] == "attention" and prompt
         show = state["state"]
@@ -151,7 +114,8 @@ class Watch:
             if lane not in self.labels:
                 self.labels[lane] = (session, self.own_formats(lane, session), None)
             session, own, shown = self.labels[lane]
-            name = next((b for b in map(branch_of, claude) if ISSUE_ID.match(b)), lane)
+            branch = branch_of(self.worktree(lane))
+            name = branch if ISSUE_ID.match(branch) else lane
             label = f"{name} · {count[1]}/{count[2]} · {count[0]}%"
             if shown != label:
                 self.tabs.set_formats(session, [label, label])
@@ -195,7 +159,7 @@ def watch(repo, folder: Path) -> int:
         pattern = re.compile(pattern) if pattern else None
     except re.error as error:
         raise Problem(f"lanes.testRuns in {repo.name}'s config.json isn't a regular expression: {error}")
-    watching = Watch(folder, terminal(), pattern)
+    watching = Watch(folder, terminal(), pattern, lambda lane: lanes.worktree(repo, lane))
     while True:
         watching.step()
         time.sleep(1)
