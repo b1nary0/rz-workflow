@@ -1,0 +1,28 @@
+{
+  "description": "The session that runs /rz:coordinate becomes the Lane Coordinator, and stays it after a compaction or /clear",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/coordinator.sh\" coordinate",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact|clear|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/coordinator.sh\" \"Lane Coordinator\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

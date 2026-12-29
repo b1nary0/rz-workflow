@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rzworkflow import PLUGIN_ROOT, Problem, archive, commands, context, coordinate, doctor, landing, lane_watch, lanes, plugin_version, repos, settings, statusline, version  # noqa: E402
+from rzworkflow import PLUGIN_ROOT, Problem, archive, commands, context, coordinate, coordinator_hook, doctor, landing, lane_watch, lanes, plugin_version, repos, settings, statusline, version  # noqa: E402
 
 
 def init(start: Path) -> int:
@@ -75,10 +75,11 @@ def parser() -> argparse.ArgumentParser:
     add("version", "the repository's version: read, sync (version --help)", repo=True)
     p = add("stop", "close an app that a repository's command left open", repo=True)
     p.add_argument("name", nargs="?", default="run", help="the command that opened it (default: run)")
-    p = add("coordinate", "open the coordinators for a repository")
+    p = add("coordinate", "open a coordinator for a repository in a new tab")
     p.add_argument("name", metavar="repo", help="a folder name or Linear team, or 'list'")
-    p.add_argument("roles", nargs="*", metavar="role", help="lane, task (default: both)")
+    p.add_argument("roles", nargs="*", metavar="role", help="lane, task (default: task)")
     p.add_argument("--dry-run", action="store_true", help="print the commands instead of running them")
+    add("coordinator-hook", "what the plugin's hooks run; not for you to call")
     p = add("context", "the repository this Claude session works on, for a status line")
     p.add_argument("action", choices=("set", "show", "clear"))
     p.add_argument("name", nargs="?", metavar="repo", help="set: a folder name or Linear team")
@@ -133,6 +134,8 @@ def run(arguments) -> int:
         return doctor.main(args.repo, start)
     if args.command == "coordinate":
         return coordinate.main(args.name, args.roles, start, args.dry_run)
+    if args.command == "coordinator-hook":
+        return coordinator_hook.main()
     if args.command == "context":
         return context.main(args.action, args.name, start)
     if args.command == "archive":

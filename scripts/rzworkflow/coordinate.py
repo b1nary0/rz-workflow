@@ -2,6 +2,9 @@
 
 Each gets its role's name, so other sessions can message it, its brief in the system prompt, so the role survives
 compaction, and /rz:project-context as its first message. One that's already running is left alone.
+
+Usually only the Task Coordinator opens this way: the session that runs /rz:coordinate becomes the Lane Coordinator
+itself (coordinator_hook.py).
 """
 from __future__ import annotations
 
@@ -27,11 +30,14 @@ def claude() -> str:
     return path
 
 
+def brief(role: str) -> Path:
+    return PLUGIN_ROOT / "skills" / "coordinate" / f"{role}-coordinator.md"
+
+
 def command(role: str, team: str) -> list[str]:
-    brief = PLUGIN_ROOT / "skills" / "coordinate" / f"{role}-coordinator.md"
     # RZ_WORKFLOW_DEV: a checkout of this repository to use instead of the installed plugin
     dev = ["--plugin-dir", os.environ["RZ_WORKFLOW_DEV"]] if os.environ.get("RZ_WORKFLOW_DEV") else []
-    return [claude(), *dev, "--name", ROLES[role], "--append-system-prompt-file", str(brief),
+    return [claude(), *dev, "--name", ROLES[role], "--append-system-prompt-file", str(brief(role)),
             f"/rz:project-context {team}"]
 
 
@@ -103,7 +109,7 @@ def main(name: str, roles: list[str], start: Path, dry_run: bool) -> int:
             print(f"{repo.team} ({repo.name}): {repo.path}")
         return 0
     repo = repos.find(name, start)
-    roles = list(dict.fromkeys(roles or ROLES))
+    roles = list(dict.fromkeys(roles or ["task"]))
     if any(role not in ROLES for role in roles):
         raise Problem(f"a role is {' or '.join(ROLES)}")
     return 0 if open_roles(repo, root, roles, dry_run) else 1

@@ -16,7 +16,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import workflow  # noqa: E402
-from rzworkflow import Problem, archive, context, coordinate, doctor, lane_watch, lanes, repos, settings, statusline, terminals  # noqa: E402
+from rzworkflow import Problem, archive, context, coordinate, coordinator_hook, doctor, lane_watch, lanes, repos, settings, statusline, terminals  # noqa: E402
 
 
 def git(*args):
@@ -182,9 +182,13 @@ class Coordinators(Case):
         self.terminal.name = "fake"
         self.detect = self.patch(mock.patch.object(terminals, "detect", return_value=self.terminal))
 
+    def test_opens_the_task_coordinator_alone_by_default(self):
+        self.terminal.open.side_effect = lambda title, *rest: self.up.return_value.add(title)
+        self.assertEqual(self.run_command("coordinate", "AAA"), (0, "started Task Coordinator for AAA\n"))
+
     def test_opens_both_in_the_root_pointed_at_the_repository(self):
         self.terminal.open.side_effect = lambda title, *rest: self.up.return_value.add(title)
-        code, out = self.run_command("coordinate", "aaa")
+        code, out = self.run_command("coordinate", "aaa", "lane", "task")
         self.assertEqual((code, out.count("started")), (0, 2))
         titles = [c.args[0] for c in self.terminal.open.call_args_list]
         self.assertEqual(titles, ["Lane Coordinator", "Task Coordinator"])
@@ -195,7 +199,7 @@ class Coordinators(Case):
 
     def test_skips_one_that_is_running(self):
         self.up.return_value = {"Lane Coordinator", "Task Coordinator"}
-        code, out = self.run_command("coordinate", "AAA")
+        code, out = self.run_command("coordinate", "AAA", "lane", "task")
         self.assertEqual((code, out.count("already running")), (0, 2))
         self.terminal.open.assert_not_called()
 
@@ -208,7 +212,7 @@ class Coordinators(Case):
 
     def test_without_a_terminal_the_commands_are_printed(self):
         self.detect.return_value = None
-        code, out = self.run_command("coordinate", "AAA")
+        code, out = self.run_command("coordinate", "AAA", "lane", "task")
         self.assertEqual((code, out.count("/rz:project-context AAA")), (1, 2))
 
     def test_a_new_tab_does_not_inherit_this_session(self):
@@ -225,6 +229,84 @@ class Coordinators(Case):
                     os.environ["CLAUDECODE"] = "1"
                 env = coordinate.clean_environment()
             self.assertEqual(("NO_COLOR" in env, "GIT_EDITOR" in env), (kept, kept))
+
+
+class CoordinatorHook(Case):
+    """The session that runs /rz:coordinate becomes the Lane Coordinator."""
+
+    def setUp(self):
+        super().setUp()
+        self.one = self.repo("One", "AAA")
+        self.up = self.patch(mock.patch.object(coordinate, "running", return_value={"Task Coordinator"}))
+        os.environ.pop("CLAUDE_PROJECT_DIR", None)
+
+    def ask(self, prompt, folder=None, **more):
+        """(the new name or None, the text for Claude or None)."""
+        result = coordinator_hook.answer({"hook_event_name": "UserPromptSubmit", "prompt": prompt,
+                                          "cwd": str(folder or self.root), **more})
+        output = result["hookSpecificOutput"] if result else {}
+        return output.get("sessionTitle"), output.get("additionalContext")
+
+    def test_the_typed_command_names_the_session_and_gives_the_brief(self):
+        for prompt in ("/rz:coordinate AAA", " /rz:coordinate one\n", "/coordinate AAA", "/rz:coordinate",
+                       "/rz:coordinate AAA lane"):
+            title, text = self.ask(prompt)
+            self.assertEqual(title, "Lane Coordinator", prompt)
+            self.assertIn("# Your role: Lane Coordinator", text)
+
+    def test_other_prompts_are_left_alone(self):
+        for prompt in ("run /rz:coordinate AAA", "/rz:coordinates", "coordinate this", "/other:coordinate AAA", ""):
+            self.assertEqual(self.ask(prompt), (None, None), prompt)
+        self.up.assert_not_called()
+
+    def test_it_keeps_its_name_when_the_role_was_not_asked_for(self):
+        for prompt in ("/rz:coordinate list", "/rz:coordinate AAA task"):
+            title, text = self.ask(prompt)
+            self.assertIsNone(title)
+            self.assertIn("keeps its own name", text)
+
+    def test_it_says_why_it_did_not_become_the_coordinator(self):
+        self.assertRegex(self.ask("/rz:coordinate CCC")[1], r"did not become .*Available: AAA \(One\)")
+        self.assertRegex(self.ask("/rz:coordinate AAA", self.one)[1], "did not become .*folder above the repositories")
+        self.up.return_value = {"Lane Coordinator"}
+        title, text = self.ask("/rz:coordinate AAA")
+        self.assertIsNone(title)
+        self.assertRegex(text, "did not become .*already running")
+
+    def test_the_coordinator_itself_can_run_it_again(self):
+        self.up.return_value = {"Lane Coordinator"}
+        self.assertEqual(self.ask("/rz:coordinate AAA", session_title="Lane Coordinator")[0], "Lane Coordinator")
+
+    def test_the_folder_is_where_the_session_started(self):
+        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.root)}):
+            self.assertEqual(self.ask("/rz:coordinate AAA", self.one)[0], "Lane Coordinator")
+
+    def test_only_the_coordinator_gets_the_brief_back_after_a_compaction(self):
+        start = {"hook_event_name": "SessionStart", "source": "compact"}
+        for title, back in (("Lane Coordinator", True), ("Task Coordinator", False), (None, False)):
+            result = coordinator_hook.answer({**start, "session_title": title})
+            self.assertEqual(result is not None, back, title)
+        self.assertIn("# Your role", coordinator_hook.answer({**start, "session_title": "Lane Coordinator"})
+                      ["hookSpecificOutput"]["additionalContext"])
+
+    def test_the_text_fits_in_what_a_hook_may_return(self):
+        self.assertLess(len(self.ask("/rz:coordinate AAA")[1]), 10_000)
+
+    @unittest.skipUnless(shutil.which("sh"), "needs sh")
+    def test_the_shipped_hooks_run(self):
+        hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+
+        def run(event, **data):
+            command = hooks[event][0]["hooks"][0]["command"].replace("${CLAUDE_PLUGIN_ROOT}", ROOT.as_posix())
+            done = subprocess.run(["sh", "-c", command], input=json.dumps({"hook_event_name": event, **data}),
+                                  capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual((done.returncode, done.stderr), (0, ""))
+            return done.stdout
+
+        self.assertEqual(run("UserPromptSubmit", prompt="hello", cwd=str(self.root)), "")
+        self.assertIn("did not become", run("UserPromptSubmit", prompt="/rz:coordinate CCC", cwd=str(self.root)))
+        self.assertEqual(run("SessionStart", session_title="mine"), "")
+        self.assertIn("# Your role", run("SessionStart", session_title="Lane Coordinator"))
 
 
 class Terminals(Case):

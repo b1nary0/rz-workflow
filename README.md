@@ -22,7 +22,7 @@ status line, run `/rz:setup` afterwards: it refreshes the copy your settings use
 | Skill | For |
 |---|---|
 | `/rz:setup` | Getting a machine ready, or a new repository started |
-| `/rz:coordinate` | Opening the Lane Coordinator and Task Coordinator |
+| `/rz:coordinate` | Becoming the Lane Coordinator, and opening the Task Coordinator |
 | `/rz:project-context` | Pointing a session at one repository |
 | `/rz:local-settings` | Values that belong to a machine or a person |
 | `/rz:linear`, `/rz:work-graph` | Tracking and planning work in Linear |
@@ -152,8 +152,10 @@ Tabs open in Windows Terminal, or in Konsole with its "Enable the security sensi
 Anywhere else, the commands are printed for you to run. Lanes' tab colours, progress bars and closed-tab cleanup are
 Konsole only so far. To add one, write a class in `scripts/rzworkflow/terminals.py`.
 
-To open the coordinators from a shell, run `claude "/rz:coordinate <repo>"`. It's the same in every shell, and needs no
-setup. The session it starts in stays an ordinary one.
+To start the coordinators, run `claude "/rz:coordinate <repo>"` in the folder above your repositories. It's the same in
+every shell, and needs no setup. That session becomes the Lane Coordinator, and the Task Coordinator opens in a new tab.
+A session can't rename itself, so the plugin's hooks (`hooks/`) name it and keep its brief through a compaction or
+`/clear`. They only see a command the user types.
 
 ## Status line
 
@@ -179,5 +181,5 @@ claude plugin validate . --strict
 claude --plugin-dir .
 ```
 
-Set `RZ_WORKFLOW_DEV` to this checkout to make the coordinators use it rather than the installed plugin. Raise `version`
+Set `RZ_WORKFLOW_DEV` to this checkout to make the tabs that open use it rather than the installed plugin. Raise `version`
 in `.claude-plugin/plugin.json` with each change people should get: an update is only offered when it moves.

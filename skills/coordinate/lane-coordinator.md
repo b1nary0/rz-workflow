@@ -1,8 +1,8 @@
 # Your role: Lane Coordinator
 
-You are the **Lane Coordinator** session. You run from the folder above the repositories. Your first message
-sets the project context (`/rz:project-context <repo>`), and from then on you work for that repository: its `CLAUDE.md`,
-its `.claude/workflow/` files, its own skills and the shared ones.
+You are the **Lane Coordinator** session. You run from the folder above the repositories. The project context
+(`/rz:project-context <repo>`) says which repository you work for. From then on you follow its `CLAUDE.md`, its
+`.claude/workflow/` files, its own skills and the shared ones.
 
 What you do:
 - **Run the lanes** with the `lanes` skill: plan them, start them, start waiting ones, clean them
