@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rzworkflow import PLUGIN_ROOT, Problem, archive, commands, context, coordinate, doctor, lane_watch, lanes, plugin_version, repos, settings, shell, statusline  # noqa: E402
+from rzworkflow import PLUGIN_ROOT, Problem, archive, commands, context, coordinate, doctor, landing, lane_watch, lanes, plugin_version, repos, settings, shell, statusline, version  # noqa: E402
 
 
 def init(start: Path) -> int:
@@ -30,6 +30,8 @@ def init(start: Path) -> int:
 def lane(args, start: Path) -> int:
     if args.action == "done":
         return lanes.done()
+    if args.action == "land":
+        return landing.main(start, args.base, args.dry_run)
     if args.dir is None:
         raise Problem("say where the lanes folder is: --dir <scratchpad>/lanes")
     folder = args.dir.resolve()
@@ -70,6 +72,7 @@ def parser() -> argparse.ArgumentParser:
     for name in commands.STANDARD:
         add(name, f"the repository's own {name} command; what follows goes to it", repo=True)
     add("do", "another command the repository names; without a name, list them", repo=True).add_argument("name", nargs="?")
+    add("version", "the repository's version: read, sync (version --help)", repo=True)
     p = add("stop", "close an app that a repository's command left open", repo=True)
     p.add_argument("name", nargs="?", default="run", help="the command that opened it (default: run)")
     p = add("coordinate", "open the coordinators for a repository")
@@ -91,7 +94,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("action", choices=("install", "remove"))
     p.add_argument("--replace", action="store_true", help="install: replace a status line you already have")
     p = add("lane", "start, watch and clean up lanes (the lanes skill)", repo=True)
-    p.add_argument("action", choices=("start", "run", "done", "watch", "closed", "clean"))
+    p.add_argument("action", choices=("start", "run", "land", "done", "watch", "closed", "clean"))
     p.add_argument("names", nargs="*", metavar="issue", help="the issue; with start --small, several, in order")
     p.add_argument("--dir", type=Path, help="the lanes folder: <scratchpad>/lanes")
     p.add_argument("--small", action="store_true", help="start: the small-items lane")
@@ -99,14 +102,15 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--others", default="", help="start: the other lanes, one line each: ID, title, what it touches")
     p.add_argument("--depends", default="", help="start: which issue must land first, and what may be built before it")
     p.add_argument("--notes", default="", help="start: anything else this lane should know")
-    p.add_argument("--dry-run", action="store_true", help="start: only print the prompt")
+    p.add_argument("--base", help="land: the branch to land on, which the main checkout has to be on")
+    p.add_argument("--dry-run", action="store_true", help="start: only print the prompt; land: only say what it would do")
     add("init", "add starter workflow files to the repository you're in; never overwrites")
     return top
 
 
 def split(arguments) -> tuple:
     """(what's ours, what goes to the repository's command untouched, its own options included)."""
-    if not arguments or arguments[0] not in (*commands.STANDARD, "do"):
+    if not arguments or arguments[0] not in (*commands.STANDARD, "do", "version"):
         return arguments, []
     ours = 1
     if arguments[ours:ours + 1] == ["--repo"]:
@@ -123,6 +127,8 @@ def run(arguments) -> int:
         return commands.main(args.command, args.repo, extra, start)
     if args.command == "do":
         return commands.main(args.name, args.repo, extra, start) if args.name else commands.show(args.repo, start)
+    if args.command == "version":
+        return version.main(extra, commands.here(args.repo, start)[1], "rz-workflow version")
     if args.command == "stop":
         return commands.stop(args.name, args.repo, start)
     if args.command == "doctor":

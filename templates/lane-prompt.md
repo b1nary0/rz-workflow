@@ -39,8 +39,8 @@ Then work your issue by the seven steps in the `work-issue` skill. They're the s
    {{REPORT}}
 6. **Commit** only when the user says "commit", on branch {{LANE}}. "commit" never lands.
    {{COMMIT}}
-7. **Land** only when the user says "land", onto `{{BASE}}`. Other lanes land on it too, so it may have moved. Never push.
-   {{BEFORE THE FAST-FORWARD}}
+7. **Land** only when the user says "land", onto `{{BASE}}`, with `rz-workflow lane land --base {{BASE}}`. Other lanes land on it too, so it may have moved: the command handles that. Never push.
+   {{BEFORE LANDING}}
    {{AFTER LANDING}}
    - Tell the user the lane has landed, so the coordinator can start any lane waiting for it.
    - Last, once nothing is left for this issue, mark the lane free: `rz-workflow lane done`, with the Bash tool.

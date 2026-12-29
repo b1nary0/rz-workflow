@@ -30,7 +30,7 @@ SECTIONS = {
     "Build": "",
     "Report": "",
     "Commit": "",
-    "Before the fast-forward": "",
+    "Before landing": "",
     "After landing": "",
     "Rules": "",
 }

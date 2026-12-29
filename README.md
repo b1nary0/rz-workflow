@@ -112,10 +112,36 @@ arguments. `rz-workflow do <name>` starts any other name, and `rz-workflow do` l
 Both are optional. The whole process tree ends, and the last line names the test. The exit code is the same on both
 platforms: 124 stalled, 137 out of memory, 3 crashed. A runner that's started directly has no limits.
 
+## Landing
+
+`rz-workflow lane land --base <branch>` puts a worktree's commits on the branch the main checkout is on. It rebases, runs
+the checks, sets the version and fast-forwards. One landing at a time in each repository, and it never pushes.
+`--dry-run` only says what it would do. If anything is wrong it stops first, and the base hasn't moved.
+
+```json
+"landing": {"checks": ["generate", "build", "test"]},
+"version": {
+  "file": "src/app/__init__.py",
+  "pattern": "^__version__ = \"(?P<major>\\d+)\\.(?P<minor>\\d+)\\.(?P<patch>\\d+)\"$"
+}
+```
+
+- **`landing.checks`** names the commands to run after the rebase, in order. Without it: `build` and `test`.
+- **`version`** says where the version is: a file, and a regular expression that matches it once. Leave it out if the
+  repository has none. The rule for when it changes is in the `commit` skill, and a repository's exceptions go in its
+  `commit.md`.
+  - `rz-workflow version read` prints it.
+  - **`copy`:** git hooks and build machines run without the plugin. If yours need the version, keep a copy of
+    `scripts/rzworkflow/version.py` in the repository, and name it here. `doctor` reports one that differs.
+  - **`hooks`:** the folder of the repository's own git hooks, if one runs the copy's `check`. A landing says so if
+    they're off.
+- **A `version` in `commands`** replaces the whole step. It's called with `--base <branch>`, and may amend the last
+  commit.
+
 ## The lane prompt
 
 `templates/lane-prompt.md` holds what every lane is told. A repository adds its own steps in `lane.md`, under fixed
-headings: *About*, *Setting up the worktree*, *Read first*, *Review and plan*, *Build*, *Report*, *Commit*, *Before the fast-forward*, *After landing*, *Rules*. `rz-workflow lane start <ISSUE> --dir . --dry-run` prints the result.
+headings: *About*, *Setting up the worktree*, *Read first*, *Review and plan*, *Build*, *Report*, *Commit*, *Before landing*, *After landing*, *Rules*. `rz-workflow lane start <ISSUE> --dir . --dry-run` prints the result.
 
 A test runner reports its progress through `test_progress.py`, which `rz-workflow init` adds to the repository, so it
 also runs without the plugin.

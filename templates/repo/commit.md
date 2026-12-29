@@ -8,8 +8,8 @@ TODO: the subject's form, and what the description ends with (an issue link, for
 
 ## The user's calls
 
-TODO: what the user decides for each commit, such as a version bump. Leave this section out if there's nothing.
+TODO: what the user decides for each commit. Leave this section out if there's nothing.
 
-## Before the fast-forward
+## The version
 
-Rerun the checks (`verify.md`, the rerun before landing). TODO: any version to set.
+TODO: only what differs from the skill's rule. Leave this section out if nothing does, or if there's no version.

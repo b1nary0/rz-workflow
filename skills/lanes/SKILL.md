@@ -22,7 +22,7 @@ One lane works on one Linear issue. A lane is named after its issue's ID, **`<TE
 - its branch: `<TEAM>-N`
 - its tab title and its Claude session's name: `<TEAM>-N`
 
-Each lane is a Claude session in its own tab. It runs the issue's normal per-issue workflow with the user (review, plan, build, verify, report, commit, land) and lands its commit by fast-forward on **its base**: the branch the main checkout was on when the lane started. **"commit" and "land" are separate words:** "commit" makes the commit on the lane's own branch and stops; only "land" rebases it and fast-forwards the base.
+Each lane is a Claude session in its own tab. It runs the issue's normal per-issue workflow with the user (review, plan, build, verify, report, commit, land) and lands its commit by fast-forward on **its base**: the branch the main checkout was on when the lane started. **"commit" and "land" are separate words:** "commit" makes the commit on the lane's own branch and stops; only "land" rebases it and fast-forwards the base (`rz-workflow lane land`).
 
 This session is the **coordinator**. It plans the lanes, starts them, starts lanes that were waiting, and cleans up. It doesn't do lane work itself, apart from small issues (step 0). While lanes run, it never commits in the main checkout, edits it, or switches its branch: lanes fast-forward their base there.
 
@@ -47,7 +47,7 @@ While lanes run, the limit holds: when a lane lands and frees a slot, start the 
 
 **Small issues are done in the coordinator session, not as a lane.** `repo.md` says what small means. Everything else is a lane. When unsure, tell the user which you'd pick and why.
 
-A small issue follows the same per-issue workflow, with the lighter verification `repo.md` gives. While lanes are running, the coordinator does it in its own worktree (`<wt>`, branch `<TEAM>-N`, with no tab), and lands it with `merge --ff-only` like a lane, on "land" too. Its changes must never sit in the main checkout, because a dirty main checkout makes the lanes' fast-forward landing fail.
+A small issue follows the same per-issue workflow, with the lighter verification `repo.md` gives. While lanes are running, the coordinator does it in its own worktree (`<wt>`, branch `<TEAM>-N`, with no tab), and lands it with `rz-workflow lane land` like a lane, on "land" too. Its changes must never sit in the main checkout, because a dirty main checkout makes the lanes' fast-forward landing fail.
 
 **The small-items lane.** The user may instead put the small issues on one lane of their own, worked strictly in the order given:
 - its worktree is `<main>-small`, and its tab title is `<TEAM>-small`

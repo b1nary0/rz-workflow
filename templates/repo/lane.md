@@ -4,8 +4,8 @@ covers the worktree and the general rules. The steps every session follows are i
 commit and land is in `commit.md`: write here only what's special to a lane. Check the result:
 rz-workflow lane start <ISSUE> --dir . --dry-run
 
-Other headings are refused, apart from "Read first", "Review and plan", "Build", "Report", "Commit", "Before the
-fast-forward" and "After landing", which are bullets inside a step. {{MAIN}}, {{WORKTREE}}, {{LANE}}, {{BASE}} and {{TEAM}} are filled in.
+Other headings are refused, apart from "Read first", "Review and plan", "Build", "Report", "Commit", "Before
+landing" and "After landing", which are bullets inside a step. {{MAIN}}, {{WORKTREE}}, {{LANE}}, {{BASE}} and {{TEAM}} are filled in.
 -->
 
 ## About

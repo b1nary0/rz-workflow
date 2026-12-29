@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 import shutil
 
-from . import Problem, commands, lanes, plugin_version, repos, settings, shell, statusline, terminals, version_tuple
+from . import PLUGIN_ROOT, Problem, commands, lanes, plugin_version, repos, settings, shell, statusline, terminals, version, version_tuple
 
 
 STAGES = ("1. Build", "2. Tests", "3. Compare with base", "4. Real launch", "5. Mutation checks", "6. Other platforms",
@@ -68,6 +68,7 @@ def repository(repo, worktree=None):
             yield False, "lane.md", str(problem)
 
     yield from commands.checks(worktree or repo)
+    yield from version_and_copies(worktree or repo)
 
     if repo.config["linear"].get("archiveSweep"):
         key, approved = settings.linear_key_file(), settings.load().get("approve-archive")
@@ -80,6 +81,25 @@ def repository(repo, worktree=None):
             yield True, key, settings.get_local(repo, key)
         except Problem as problem:
             yield False, key, f"{problem} ({about.get('about', '')})"
+
+
+def version_and_copies(repo):
+    copies = [(PLUGIN_ROOT / "templates" / "repo" / "test_progress.py", ".claude/workflow/test_progress.py", False)]
+    try:
+        found = version.load(repo.path)
+        if found:
+            yield True, "version", f"{version.to_string(found.read())}, in {found.file}"
+            copy = repo.config["version"].get("copy")
+            copies += [(PLUGIN_ROOT / "scripts" / "rzworkflow" / "version.py", copy, True)] if copy else []
+    except (version.VersionError, OSError) as error:
+        yield False, "version", str(error)
+    for ours, name, needed in copies:
+        theirs = repo.path / name
+        if not theirs.is_file():
+            if needed:
+                yield False, name, f"missing: copy {ours}"
+        elif theirs.read_text(encoding="utf-8") != ours.read_text(encoding="utf-8"):    # as text: line ends may differ
+            yield False, name, f"differs from the plugin's. Copy {ours}, or update the plugin if the copy is newer"
 
 
 def main(name, start) -> int:
