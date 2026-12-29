@@ -1,7 +1,7 @@
 # rz-workflow
 
-The workflow RZE and RZGit share, as a Claude Code plugin named `rz`. Each repository keeps only its own rules and
-settings.
+A shared workflow for repositories worked on with Claude Code, as a plugin named `rz`. Each repository keeps only its own
+rules and settings.
 
 ## Install
 
