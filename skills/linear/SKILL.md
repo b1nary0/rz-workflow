@@ -1,6 +1,6 @@
 ---
 name: linear
-description: How this repository's work is tracked in Linear (the workspace and team are in .claude/workflow/config.json): writing issues, the per-issue workflow and its states, epics, views and the API key, and archiving closed issues. Use whenever reading, creating, updating, closing or organising Linear issues, projects or views, and before working on an issue.
+description: How this repository's work is tracked in Linear (the workspace and team are in .claude/workflow/config.json): writing issues, their state and notes at each step of the work, epics, views and the API key, and archiving closed issues. Use whenever reading, creating, updating, closing or organising Linear issues, projects or views, and before working on an issue.
 ---
 
 # Linear
@@ -8,13 +8,40 @@ description: How this repository's work is tracked in Linear (the workspace and 
 This skill comes from the shared `rz` plugin. Two per-repository files go with it:
 
 - `.claude/workflow/config.json`: under `linear`, the workspace, the team key, and whether the archive sweep is on (`archiveSweep`).
-- `.claude/workflow/linear.md`: the team's projects, how its issues are written, and its per-issue workflow. **Read it first**, before any Linear work.
+- `.claude/workflow/linear.md`: the team's projects, how its issues are written, and what its priorities mean. **Read it first**, before any Linear work.
 
 Work only the team in `config.json`, unless the user explicitly asks about another. Use the Linear MCP tools first. Use the API key only for what they can't do (archiving, views).
 
 ## Creating issues: through the Task Coordinator
 
 Unless you are the "Task Coordinator" session, don't create an issue yourself, even when the user asks you to. Send the request to Task Coordinator (`SendMessage` to "Task Coordinator") with the team, project, title, labels, relations (parent, blocks, blocked by) and details, and tell the user in one line that you handed it over. If `ListAgents` doesn't list that session, tell the user; don't create the issue as a fallback.
+
+## Writing an issue
+
+The title's form, the projects, the labels and the body's sections are in `linear.md`. Everywhere:
+
+- **Check for a duplicate first**, across all states, closed and archived issues too.
+- **If its project or shape is unclear, ask the user before creating it**, not after.
+- **A new issue starts in Backlog**, unless it's next.
+- **The body is for people to read:** short sentences, and the same word for the same thing throughout. Detail for agents (plans, file lists, logs) goes last, in a collapsible section named **Notes**: `+++ Notes` … `+++`. Never "Agent notes".
+- **A placeholder** ("we'll discuss it later") says so, and lists what is to be discussed instead of what makes it done.
+- **Images** the user shares are never attached to issues. Record what you derive from them as text.
+
+**Priorities:** make a pass whenever issues are created, and whenever one starts, lands or is canceled. Set a priority on each new issue and re-check its neighbours, by the tiers in `linear.md`. A parent takes its highest child's priority. Done and Canceled issues keep what they had.
+
+## The issue at each step
+
+The steps themselves are in the `work-issue` skill. In Linear:
+
+| Step | State | In the issue |
+|---|---|---|
+| Review | unchanged | the user's answers, under `**Decisions** (date)` |
+| Build | **In Progress**, its parent too | |
+| Report | **In Review** | `**Result (date, uncommitted):**` before the Notes: what was done, what changed from the Decisions, and the results |
+| Commit | stays **In Review** | "uncommitted" becomes `committed <hash> on <branch>, not landed`. Update the hash after each amend |
+| Land | **Done** | the hash now on the base, instead of the branch's. Then archive (below) |
+
+**Parents** (some repositories call them epics): when the last child is done, ask the user before closing the parent. Closing it archives it with all its children.
 
 ## Archive closed issues (every time, when `config.json` turns the sweep on)
 

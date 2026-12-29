@@ -40,5 +40,5 @@ Repository: `$ARGUMENTS` (none: the one you're in). Run `rz-workflow` with the B
 ## A repository that doesn't use the workflow yet
 
 `rz-workflow init`, run inside it, adds starter files to `.claude/workflow/` and never overwrites one. Then fill them in
-with the user: `config.json` first, then `linear.md`, `verify.md`, `audit.md`, `repo.md`, `lane.md` and `SETUP.md`. Add the "Workflow"
+with the user: `config.json` first, then `linear.md`, `verify.md`, `commit.md`, `audit.md`, `repo.md`, `lane.md` and `SETUP.md`. Add the "Workflow"
 lines from `SETUP.md`'s last section to its `CLAUDE.md`. Commit nothing until the user says so.

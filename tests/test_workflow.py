@@ -738,14 +738,26 @@ class Setup(Case):
         self.patch(mock.patch.object(terminals, "detect", return_value=None))
         self.patch(mock.patch.object(settings, "linear_key_file", return_value=self.tmp / "key"))
         code, out = self.run_command("doctor", cwd=path)
-        self.assertEqual((code, out.count("TODO")), (1, 5), out)    # root, SETUP.md, key, archiving, test-repo
+        self.assertEqual((code, out.count("TODO")), (1, 7), out)    # root, three files, key, archiving, test-repo
         settings.set_me("root", str(self.root))
         settings.set_me("approve-archive", "no")
         (self.tmp / "key").write_text("k")
-        (path / ".claude" / "workflow" / "SETUP.md").write_text("")
+        for name in ("SETUP.md", "verify.md", "commit.md"):
+            shutil.copy(ROOT / "templates" / "repo" / name, path / ".claude" / "workflow")
         settings.set_local(repos.load(path), "test-repo", str(self.repo("Other")))
         code, out = self.run_command("doctor", cwd=path)
         self.assertEqual(code, 0, out)
+
+    def test_doctor_names_a_missing_stage(self):
+        path = self.repo("One", "AAA")
+        text = (ROOT / "templates" / "repo" / "verify.md").read_text(encoding="utf-8")
+        (path / ".claude" / "workflow" / "verify.md").write_text(text.replace("## 5. Mutation checks", "## 5. Mutants"))
+        checks = {what: (good, detail) for good, what, detail in doctor.repository(repos.load(path))}
+        self.assertEqual(checks["verify.md"], (False, "no section called 5. Mutation checks"))
+
+    def test_the_verify_skill_and_doctor_name_the_same_stages(self):
+        skill = (ROOT / "skills" / "verify" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertEqual(tuple(re.findall(r"^## (\d\. .+)$", skill, flags=re.M)), doctor.STAGES)
 
     def test_the_shell_command_is_optional(self):
         with mock.patch.object(shell, "installed", return_value=False):

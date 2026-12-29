@@ -1,9 +1,14 @@
 """What's set up on this machine and what isn't. It changes nothing."""
 from __future__ import annotations
 
+import re
 import shutil
 
 from . import Problem, commands, lanes, plugin_version, repos, settings, shell, statusline, terminals, version_tuple
+
+
+STAGES = ("1. Build", "2. Tests", "3. Compare with base", "4. Real launch", "5. Mutation checks", "6. Other platforms",
+          "7. Report")      # the headings the verify skill looks for in verify.md
 
 
 def machine(start):
@@ -44,6 +49,16 @@ def repository(repo, worktree=None):
 
     guide = repo.path / ".claude" / "workflow" / "SETUP.md"
     yield guide.is_file(), "SETUP.md", "its own steps are in it" if guide.is_file() else f"missing: {guide}"
+
+    for name, needs, about in (("verify.md", STAGES, "a section for each stage"),
+                               ("commit.md", (), "the commit's form and the version's rules")):
+        file = guide.with_name(name)
+        if not file.is_file():
+            yield False, name, f"missing: {file}"
+            continue
+        found = re.findall(r"^## (.+?)\s*$", file.read_text(encoding="utf-8"), flags=re.M)
+        missing = [heading for heading in needs if heading not in found]
+        yield not missing, name, f"no section called {', '.join(missing)}" if missing else about
 
     if "lanes" in repo.config:
         try:

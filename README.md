@@ -26,9 +26,11 @@ status line, run `/rz:setup` afterwards: it refreshes the copy your settings use
 | `/rz:project-context` | Pointing a session at one repository |
 | `/rz:local-settings` | Values that belong to a machine or a person |
 | `/rz:linear`, `/rz:work-graph` | Tracking and planning work in Linear |
+| `/rz:work-issue` | The steps every issue goes through |
 | `/rz:lanes` | Working several issues at once, each in its own worktree, tab and session |
 | `/rz:run` | Setting up, building, testing and running a repository by the commands it names |
 | `/rz:verify`, `/rz:audit` | Checking a change |
+| `/rz:commit` | Committing, landing and pushing, each only on the user's word |
 
 The skills call `rz-workflow`, which is on Claude's Bash path while the plugin is enabled. `rz-workflow --help` lists
 its commands.
@@ -38,7 +40,7 @@ its commands.
 | Belongs to | Where | What |
 |---|---|---|
 | Everyone | this repository | skills, scripts, starter files |
-| One repository | its `.claude/workflow/` | `config.json`, `repo.md`, `linear.md`, `lane.md`, `verify.md`, `audit.md`, `SETUP.md`, `test_progress.py` |
+| One repository | its `.claude/workflow/` | `config.json`, `repo.md`, `linear.md`, `lane.md`, `verify.md`, `commit.md`, `audit.md`, `SETUP.md`, `test_progress.py` |
 | One machine and repository | `<folder>.local.json`, beside the main checkout | the repository's `localSettings`, such as a test repository |
 | One person | `~/.config/rz-workflow/settings.json` | the root folder, terminal, Linear key file, archive approval |
 | One person | `~/.config/rz-workflow/rules.md` | rules every lane they start carries, one bullet each (optional) |

@@ -29,8 +29,8 @@ SECTIONS = {
     "Review and plan": "",
     "Build": "",
     "Report": "",
-    "Commit": "One commit in the style `git log` shows, ending with the Co-Authored-By line you're given.",
-    "Before the fast-forward": "Run the checks again, as `verify.md` says for the rerun before landing.",
+    "Commit": "",
+    "Before the fast-forward": "",
     "After landing": "",
     "Rules": "",
 }

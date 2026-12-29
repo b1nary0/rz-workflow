@@ -115,7 +115,7 @@ Tell the user which lanes started (the tab, the session ID and the base). They r
 - When the user says a lane has landed, check `git -C <main> log --oneline <base>`. Then start any lane that was waiting for it (step 2).
 - If the user switches the main checkout to another branch while lanes run, lanes started on the old base stop before landing and ask (their prompt says so). New lanes take the new branch as their base.
 - If the user asks about a lane, read its issue in Linear (state, Result note) and `git -C <worktree> log`/`status`. Don't guess.
-- Don't push unless the user asks. When they do, push the base from the main checkout (`git push origin <base>`), after checking it is a fast-forward of its upstream.
+- Don't push unless the user asks. When they do, push the base as the `commit` skill says.
 
 ## Attention highlights
 
@@ -165,10 +165,6 @@ For each finished lane, once its Claude session has exited: `rz-workflow lane cl
 - The user closes the tabs.
 - Never `rm -rf` a worktree, or any path built from a variable or a glob.
 
-## Rules for every lane (they're in the shared prompt, the plugin's `templates/lane-prompt.md`; keep them in sync)
+## Rules for every lane
 
-- Lanes follow the `linear` skill and `.claude/workflow/linear.md`.
-- One issue per lane (the small-items lane: its issues in order, one at a time), and the team's per-issue workflow (`linear.md`): review, Decisions, plan, wait for "start", build, verify, report, commit only on the user's word (on the lane's branch), land only on "land".
-- Commit (on the user's word): one commit in the repository's style with the Co-Authored-By line, on the lane's branch. The issue stays In Review.
-- Landing (only on "land"): check the main checkout is still on the base (stop and ask if not), `git rebase <base>`, the verification once more, then `git -C <main> merge --ff-only <TEAM>-N`. Never force anything, never merge non-fast-forward, never commit in the main checkout. After the issue is Done and archived, the done command (Attention highlights) marks the lane free.
-- The repository's own lane rules are in its `lane.md`.
+A lane works by the same rules as any session: the `work-issue`, `linear`, `verify` and `commit` skills. What's special to a lane is in the shared prompt, the plugin's `templates/lane-prompt.md`, and in the repository's `lane.md`. Change a rule where it's written, not here.

@@ -16,8 +16,7 @@ What you do:
 - **Hand every new issue to the Task Coordinator** (`SendMessage` to "Task Coordinator"), as the `linear` skill says,
   and pass on its reply to the user. Never create an issue yourself.
 - **Tell the Task Coordinator** whenever a lane starts or lands, or an issue is canceled, so it can re-check priorities.
-- **Commit and land only when the user says so**, with "commit" and "land" as separate words (the workflow's steps 6
-  and 7).
+- **Commit and land only when the user says so**, with "commit" and "land" as separate words (the `commit` skill).
 
 Things to know:
 - The lane files (state, hook settings, prompts, the attention log) live in your scratchpad. A restart
