@@ -177,6 +177,15 @@ class Coordinators(Case):
         self.assertNotIn("CLAUDE_CODE_SESSION_ID", env)
         self.assertEqual(env["KEEP"], "y")
 
+    def test_a_new_tab_gets_its_colours_and_editor_back(self):
+        for inside, kept in ((True, False), (False, True)):     # outside Claude, NO_COLOR is the user's own choice
+            with mock.patch.dict(os.environ, {"NO_COLOR": "1", "GIT_EDITOR": "true"}):
+                os.environ.pop("CLAUDECODE", None)
+                if inside:
+                    os.environ["CLAUDECODE"] = "1"
+                env = coordinate.clean_environment()
+            self.assertEqual(("NO_COLOR" in env, "GIT_EDITOR" in env), (kept, kept))
+
 
 class Terminals(Case):
     def test_windows_terminal_escapes_its_separator(self):

@@ -17,6 +17,8 @@ from . import PLUGIN_ROOT, Problem, repos, terminals
 
 ROLES = {"lane": "Lane Coordinator", "task": "Task Coordinator"}
 START_SECONDS = 45
+# What Claude Code sets for the commands it runs, besides CLAUDE*: no colours, no editor, no Git sign-in prompts
+SET_BY_CLAUDE = {"AI_AGENT", "NO_COLOR", "GIT_EDITOR", "GIT_ASKPASS", "GIT_TERMINAL_PROMPT"}
 
 
 def claude() -> str:
@@ -43,7 +45,8 @@ def running() -> set[str]:
 
 
 def clean_environment() -> dict:
-    """This environment without the calling Claude session's identity, which a new tab could inherit.
+    """This environment without what the calling Claude session put in it, which a new tab could inherit: its identity,
+    and the settings meant for its own commands.
 
     Variables the user set for themselves stay. On Windows those are the ones in the registry; elsewhere a new tab's
     shell reads the user's profile again.
@@ -55,7 +58,9 @@ def clean_environment() -> dict:
                           (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
             with winreg.OpenKey(hive, key) as opened:
                 own |= {winreg.EnumValue(opened, i)[0].upper() for i in range(winreg.QueryInfoKey(opened)[1])}
-    return {k: v for k, v in os.environ.items() if not k.upper().startswith("CLAUDE") or k.upper() in own}
+    drop = SET_BY_CLAUDE if os.environ.get("CLAUDECODE") else set()
+    return {k: v for k, v in os.environ.items()
+            if k.upper() in own or not (k.upper().startswith("CLAUDE") or k.upper() in drop)}
 
 
 def wait_for(name: str) -> bool:
