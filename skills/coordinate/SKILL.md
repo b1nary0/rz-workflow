@@ -37,7 +37,7 @@ When the user types the command, a hook of the plugin names this session and add
 From the user's own shell, in any terminal, `claude "/rz:coordinate <repo>"` in the folder above the repositories starts a
 session that does this. `rz-workflow coordinate <repo> lane` opens a Lane Coordinator in a tab of its own instead.
 
-Windows Terminal gives the last opened tab the focus; Konsole keeps it where it was.
+The tab you're in keeps the focus, in Windows Terminal and in Konsole.
 
 ## The roles
 

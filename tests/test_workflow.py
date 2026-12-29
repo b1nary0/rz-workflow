@@ -315,6 +315,34 @@ class Terminals(Case):
         self.assertIn("a\\;b", arguments)
         self.assertEqual(arguments[-1], "x\\;y")
 
+    def test_windows_terminal_notes_the_tab_before_it_opens_one(self):
+        steps, keeper = [], mock.Mock()
+        keeper.stdout.readline.side_effect = lambda: steps.append("noted")
+        keeper.wait.side_effect = lambda timeout=None: steps.append("selected again") if timeout else None
+        for code in (0, 1):
+            steps.clear()
+            with mock.patch.object(terminals.shutil, "which", side_effect=lambda name: name), \
+                    mock.patch.object(terminals.subprocess, "Popen", return_value=keeper), \
+                    mock.patch.object(terminals.subprocess, "run") as run:
+                run.side_effect = lambda *a, **k: steps.append("opened") or mock.Mock(returncode=code)
+                if code:
+                    self.assertRaises(Problem, terminals.WindowsTerminal().open, "T", Path("a"), ["run"], {})
+                else:
+                    terminals.WindowsTerminal().open("T", Path("a"), ["run"], {})
+            self.assertEqual(steps, ["noted", "opened"] + ([] if code else ["selected again"]))
+            keeper.kill.assert_called()
+
+    def test_windows_terminal_opens_the_tab_even_if_it_cannot_keep_the_focus(self):
+        keeper = mock.Mock()
+        keeper.stdout.readline.return_value = b""
+        keeper.wait.side_effect = [subprocess.TimeoutExpired("powershell", 10), 1]
+        for powershell in ("powershell", None):
+            with mock.patch.object(terminals.shutil, "which", side_effect={"wt": "wt", "powershell": powershell}.get), \
+                    mock.patch.object(terminals.subprocess, "Popen", return_value=keeper), \
+                    mock.patch.object(terminals.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
+                terminals.WindowsTerminal().open("T", Path("a"), ["run"], {})
+            run.assert_called_once()
+
     def test_the_print_setting_wins(self):
         settings.set_me("terminal", "print")
         self.assertIsNone(terminals.detect())

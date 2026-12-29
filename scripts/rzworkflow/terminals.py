@@ -6,6 +6,7 @@ sessions, shell, colour, formats, set_formats and progress too.
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import shlex
 import shutil
@@ -14,6 +15,45 @@ import time
 from pathlib import Path
 
 from . import Problem, settings
+
+# Windows Terminal always gives a new tab the focus, and wt can't say which tab had it. Windows' accessibility API can.
+# This notes the selected tab of each window and prints "ready". Once a window has a new tab, and that one is selected,
+# it selects the noted tab again. No double quotes: it's passed as an argument.
+KEEP_TAB = r"""
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$selection = [System.Windows.Automation.SelectionItemPattern]::Pattern
+function Find-Element($from, $scope, $property, $value) {
+    $condition = New-Object System.Windows.Automation.PropertyCondition($property, $value)
+    , @($from.FindAll($scope, $condition))
+}
+function Get-Window {
+    Find-Element ([System.Windows.Automation.AutomationElement]::RootElement) 'Children' `
+        ([System.Windows.Automation.AutomationElement]::ClassNameProperty) 'CASCADIA_HOSTING_WINDOW_CLASS'
+}
+function Get-Tab($window) {
+    Find-Element $window 'Descendants' ([System.Windows.Automation.AutomationElement]::ControlTypeProperty) `
+        ([System.Windows.Automation.ControlType]::TabItem)
+}
+$noted = foreach ($window in (Get-Window)) {
+    $tabs = Get-Tab $window
+    $selected = $tabs | Where-Object { $_.GetCurrentPattern($selection).Current.IsSelected } | Select-Object -First 1
+    if ($selected) { @{ Window = $window; Count = $tabs.Count; Tab = $selected.GetCurrentPattern($selection) } }
+}
+'ready'
+if (-not $noted) { exit 0 }
+$until = (Get-Date).AddSeconds(5)
+while ((Get-Date) -lt $until) {
+    foreach ($note in $noted) {
+        if ((Get-Tab $note.Window).Count -gt $note.Count -and -not $note.Tab.Current.IsSelected) {
+            $note.Tab.Select()
+            exit 0
+        }
+    }
+    Start-Sleep -Milliseconds 50
+}
+exit 1
+"""
 
 
 class WindowsTerminal:
@@ -32,9 +72,33 @@ class WindowsTerminal:
 
     def open(self, title, folder, command, env) -> None:
         arguments = self.arguments(title, folder, command)
-        result = subprocess.run([shutil.which("wt"), *arguments[1:]], env=env)
-        if result.returncode != 0:
-            raise Problem(f"Windows Terminal didn't open the tab (exit code {result.returncode})")
+        with self.keeping_tab():        # the new tab doesn't take the focus
+            result = subprocess.run([shutil.which("wt"), *arguments[1:]], env=env)
+            if result.returncode != 0:
+                raise Problem(f"Windows Terminal didn't open the tab (exit code {result.returncode})")
+
+    @staticmethod
+    @contextlib.contextmanager
+    def keeping_tab():
+        """Select the tab that's selected now again, once the one opened inside this has taken the focus.
+
+        If that can't be done, the new tab keeps the focus: no reason to fail, since it's open and works.
+        """
+        powershell = shutil.which("powershell")
+        if not powershell:
+            yield
+            return
+        keeper = subprocess.Popen([powershell, "-NoProfile", "-NonInteractive", "-Command", KEEP_TAB],
+                                  stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        try:
+            keeper.stdout.readline()        # "ready", or nothing if it failed
+            yield
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                keeper.wait(timeout=10)
+        finally:
+            keeper.kill()
+            keeper.wait()
+            keeper.stdout.close()
 
 
 class Konsole:
