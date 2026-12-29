@@ -40,6 +40,7 @@ its commands.
 | One machine and repository | `<folder>.local.json`, beside the main checkout | the repository's `localSettings`, such as a test repository |
 | One person | `~/.config/rz-workflow/settings.json` | the root folder, terminal, Linear key file, archive approval |
 | One person | `~/.config/rz-workflow/rules.md` | rules every lane they start carries, one bullet each (optional) |
+| One session | `~/.claude/project-context/<session id>` | the repository `/rz:project-context` chose, as JSON, for a status line to show |
 
 `config.json`:
 

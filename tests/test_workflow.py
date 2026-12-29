@@ -15,7 +15,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import workflow  # noqa: E402
-from rzworkflow import Problem, archive, coordinate, doctor, lane_watch, lanes, repos, settings, shell, terminals  # noqa: E402
+from rzworkflow import Problem, archive, context, coordinate, doctor, lane_watch, lanes, repos, settings, shell, terminals  # noqa: E402
 
 
 def git(*args):
@@ -94,6 +94,48 @@ class Finding(Case):
         (self.two / repos.CONFIG).write_text("{")
         with self.assertRaisesRegex(Problem, "isn't valid JSON"):
             repos.find("AAA", self.root)
+
+
+class Context(Case):
+    def setUp(self):
+        super().setUp()
+        self.one = self.repo("One", "AAA")
+        self.repo("Two", "BBB")
+        self.patch(mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.tmp / "claude"),
+                                                "CLAUDE_CODE_SESSION_ID": "abc-1"}))
+        self.file = self.tmp / "claude" / "project-context" / "abc-1"
+
+    def test_set_show_and_clear(self):
+        self.assertEqual(self.run_command("context", "show"), (0, "no repository\n"))
+        self.run_command("context", "set", "two")
+        self.assertEqual(self.run_command("context", "set", "aaa"), (0, f"AAA (One): {self.one}\n"))
+        self.assertEqual(json.loads(self.file.read_text()), {"team": "AAA", "folder": "One", "main": str(self.one)})
+        self.assertEqual(self.run_command("context", "show"), (0, f"AAA (One): {self.one}\n"))
+        self.run_command("context", "clear")
+        self.run_command("context", "clear")
+        self.assertFalse(self.file.exists())
+
+    def test_an_unknown_repository_changes_nothing(self):
+        self.run_command("context", "set", "AAA")
+        with self.assertRaisesRegex(Problem, r"AAA \(One\), BBB \(Two\)"):
+            self.run_command("context", "set", "CCC")
+        self.assertIn("AAA", self.file.read_text())
+
+    def test_only_old_sessions_are_forgotten(self):
+        self.run_command("context", "set", "AAA")
+        old, recent = self.file.with_name("old"), self.file.with_name("recent")
+        for file, days in ((old, context.MAX_AGE_DAYS + 1), (recent, context.MAX_AGE_DAYS - 1)):
+            file.write_text("{}")
+            when = file.stat().st_mtime - days * 86400
+            os.utime(file, (when, when))
+        self.run_command("context", "set", "AAA")
+        self.assertEqual((old.exists(), recent.exists(), self.file.exists()), (False, True, True))
+
+    def test_outside_a_session_it_says_so(self):
+        for session in ("", "../elsewhere"):
+            os.environ["CLAUDE_CODE_SESSION_ID"] = session
+            with self.assertRaisesRegex(Problem, "in a Claude session"):
+                self.run_command("context", "set", "AAA")
 
 
 class Settings(Case):

@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rzworkflow import PLUGIN_ROOT, Problem, archive, coordinate, doctor, lane_watch, lanes, plugin_version, repos, settings, shell  # noqa: E402
+from rzworkflow import PLUGIN_ROOT, Problem, archive, context, coordinate, doctor, lane_watch, lanes, plugin_version, repos, settings, shell  # noqa: E402
 
 
 def init(start: Path) -> int:
@@ -71,6 +71,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("name", metavar="repo", help="a folder name or Linear team, or 'list'")
     p.add_argument("roles", nargs="*", metavar="role", help="lane, task (default: both), or 'here' for this terminal")
     p.add_argument("--dry-run", action="store_true", help="print the commands instead of running them")
+    p = add("context", "the repository this Claude session works on, for a status line")
+    p.add_argument("action", choices=("set", "show", "clear"))
+    p.add_argument("name", nargs="?", metavar="repo", help="set: a folder name or Linear team")
     p = add("archive", "archive the team's closed Linear issues", repo=True)
     p.add_argument("--dry-run", action="store_true", help="only list them")
     p = add("me", "your own settings, for every repository")
@@ -99,6 +102,8 @@ def run(arguments) -> int:
         return doctor.main(args.repo, start)
     if args.command == "coordinate":
         return coordinate.main(args.name, args.roles, start, args.dry_run)
+    if args.command == "context":
+        return context.main(args.action, args.name, start)
     if args.command == "archive":
         return archive.main(repos.find(args.repo, start), args.dry_run)
     if args.command == "lane":
