@@ -79,7 +79,5 @@ claude plugin validate . --strict
 claude --plugin-dir .
 ```
 
-Jenkins runs the tests on Windows and Linux (`.ci/Jenkinsfile`).
-
 Set `RZE_WORKFLOW_DEV` to this checkout to make the coordinators use it rather than the installed plugin. Raise `version`
 in `.claude-plugin/plugin.json` with each change people should get: an update is only offered when it moves.
