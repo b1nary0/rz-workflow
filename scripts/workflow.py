@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rzworkflow import PLUGIN_ROOT, Problem, archive, context, coordinate, doctor, lane_watch, lanes, plugin_version, repos, settings, shell  # noqa: E402
+from rzworkflow import PLUGIN_ROOT, Problem, archive, context, coordinate, doctor, lane_watch, lanes, plugin_version, repos, settings, shell, statusline  # noqa: E402
 
 
 def init(start: Path) -> int:
@@ -82,6 +82,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("action", nargs="*", metavar="show | get <key> | set <key> <value>")
     p = add("shell", "the claude --coordinate command")
     p.add_argument("action", choices=("install", "remove"))
+    p = add("statusline", "RZ's status line for Claude Code, instead of your own")
+    p.add_argument("action", choices=("install", "remove"))
+    p.add_argument("--replace", action="store_true", help="install: replace a status line you already have")
     p = add("lane", "start, watch and clean up lanes (the lanes skill)", repo=True)
     p.add_argument("action", choices=("start", "run", "done", "watch", "closed", "clean"))
     p.add_argument("names", nargs="*", metavar="issue", help="the issue; with start --small, several, in order")
@@ -113,6 +116,10 @@ def run(arguments) -> int:
     if args.command == "shell":
         path = shell.install() if args.action == "install" else shell.remove()
         print(f"{'installed in' if args.action == 'install' else 'removed from'} {path}. Open a new terminal to use the change.")
+        return 0
+    if args.command == "statusline":
+        path = statusline.install(args.replace) if args.action == "install" else statusline.remove()
+        print(f"{'installed in' if args.action == 'install' else 'removed from'} {path}")
         return 0
     action = args.action or ["show"]
     if args.command == "me":

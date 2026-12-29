@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import shutil
 
-from . import Problem, lanes, plugin_version, repos, settings, shell, terminals, version_tuple
+from . import Problem, lanes, plugin_version, repos, settings, shell, statusline, terminals, version_tuple
 
 
 def machine(start):
@@ -28,6 +28,12 @@ def machine(start):
         yield done or None, "claude --coordinate", "installed" if done else "optional: rz-workflow shell install"
     except Problem as problem:
         yield None, "claude --coordinate", str(problem)
+
+    try:
+        good, detail = statusline.state()
+        yield good, "status line", detail
+    except Problem as problem:
+        yield False, "status line", str(problem)
 
 
 def repository(repo):

@@ -17,7 +17,7 @@ MAX_AGE_DAYS = 30
 
 
 def folder() -> Path:
-    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "project-context"
+    return settings.claude_home() / "project-context"
 
 
 def file() -> Path:

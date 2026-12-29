@@ -9,13 +9,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import workflow  # noqa: E402
-from rzworkflow import Problem, archive, context, coordinate, doctor, lane_watch, lanes, repos, settings, shell, terminals  # noqa: E402
+from rzworkflow import Problem, archive, context, coordinate, doctor, lane_watch, lanes, repos, settings, shell, statusline, terminals  # noqa: E402
 
 
 def git(*args):
@@ -29,7 +30,8 @@ class Case(unittest.TestCase):
         self.tmp = Path(folder.name).resolve()
         self.root = self.tmp / "my repos"
         self.root.mkdir()
-        self.patch(mock.patch.dict(os.environ, {"RZ_WORKFLOW_HOME": str(self.tmp / "home")}))
+        self.patch(mock.patch.dict(os.environ, {"RZ_WORKFLOW_HOME": str(self.tmp / "home"),
+                                                "CLAUDE_CONFIG_DIR": str(self.tmp / "claude")}))
         os.environ.pop("RZ_WORKFLOW_DEV", None)
         os.environ.pop("CLAUDECODE", None)
 
@@ -606,6 +608,89 @@ class Shell(Case):
             out = subprocess.run([name, "-c", script], env=env, capture_output=True, text=True)
             self.assertEqual(out.stdout.splitlines(),
                              ["launch ['RZG']", "claude ['mcp', 'add', 'x', '--', 'two words']"], out.stderr)
+
+
+class StatusLine(Case):
+    def show(self, **data):
+        result = subprocess.run([sys.executable, str(statusline.SOURCE)], input=json.dumps(data).encode(),
+                                capture_output=True, check=True)
+        return re.sub(r"\033\[\d+m", "", result.stdout.decode()).strip()
+
+    def settings(self, **data):
+        file = statusline.claude_settings()
+        if data:
+            settings.write_json(file, data)
+        return json.loads(file.read_text(encoding="utf-8"))
+
+    def test_every_part(self):
+        repo = self.repo("One", "AAA")
+        settings.write_json(context.folder() / "s1", {"team": "AAA", "folder": "One", "main": str(repo)})
+        resets = 1800000000
+        self.assertEqual(
+            self.show(session_id="s1", model={"display_name": "Opus"}, effort={"level": "high"},
+                      workspace={"current_dir": str(self.root)},
+                      context_window={"total_input_tokens": 123456, "context_window_size": 1000000, "used_percentage": 12},
+                      rate_limits={"five_hour": {"used_percentage": 72.9, "resets_at": resets}}),
+            "AAA | Opus | high | main | ctx 123.4k/1M (12%) | session 72%, resets "
+            f"{datetime.fromtimestamp(resets):%H:%M}")
+
+    def test_missing_parts_are_left_out(self):
+        self.assertEqual(self.show(), "")
+        self.assertEqual(self.show(session_id="../x", model={"display_name": "Opus"}, rate_limits=None,
+                                   context_window={"total_input_tokens": 0, "used_percentage": None}), "Opus | ctx 0")
+
+    def test_a_folder_in_a_repository_shows_its_own_branch(self):
+        one, two = self.repo("One", "AAA"), self.repo("Two")
+        git("-C", str(two), "switch", "-q", "-c", "other")
+        settings.write_json(context.folder() / "s1", {"team": "AAA", "folder": "One", "main": str(one)})
+        self.assertEqual(self.show(session_id="s1", cwd=str(two)), "AAA | other")
+        git("-C", str(two), "switch", "-q", "--detach")
+        self.assertEqual(self.show(session_id="s1", cwd=str(two)), "AAA")
+
+    def test_install_and_remove_leave_the_other_settings_alone(self):
+        self.settings(theme="dark \u2014 mine")
+        self.run_command("statusline", "install")
+        self.run_command("statusline", "install")
+        self.assertEqual(self.settings()["statusLine"], {"type": "command", "command": statusline.command()})
+        self.assertIn("\u2014", statusline.claude_settings().read_text(encoding="utf-8"))
+        self.assertEqual(statusline.state(), (True, "RZ's"))
+        self.run_command("statusline", "remove")
+        self.assertEqual(self.settings(), {"theme": "dark \u2014 mine"})
+        self.assertFalse(statusline.script().exists())
+
+    def test_your_own_is_replaced_only_when_asked_and_comes_back(self):
+        mine = {"type": "command", "command": "bash mine.sh", "padding": 1}
+        self.settings(statusLine=mine)
+        with self.assertRaisesRegex(Problem, "bash mine.sh"):
+            self.run_command("statusline", "install")
+        with self.assertRaisesRegex(Problem, "Nothing changed"):
+            self.run_command("statusline", "remove")
+        self.assertEqual(self.settings(), {"statusLine": mine})
+        self.assertFalse(statusline.script().exists())
+        self.assertIsNone(statusline.state()[0])
+        self.run_command("statusline", "install", "--replace")
+        self.run_command("statusline", "install")       # an update keeps the one to put back
+        self.assertTrue(statusline.is_ours(self.settings()["statusLine"]))
+        self.run_command("statusline", "remove")
+        self.assertEqual(self.settings(), {"statusLine": mine})
+
+    def test_an_old_copy_is_noticed(self):
+        statusline.install(False)
+        statusline.script().write_text("old", encoding="utf-8")
+        self.assertRegex(statusline.state()[1], "out of date")
+        statusline.install(False)
+        self.assertTrue(statusline.state()[0])
+
+    def test_the_installed_command_runs(self):
+        with mock.patch.dict(os.environ, {"RZ_WORKFLOW_HOME": str(self.tmp / "my home")}):
+            statusline.install(False)
+            command = self.settings()["statusLine"]["command"]
+            shell_path = shutil.which("bash")
+            if not shell_path:
+                self.skipTest("no bash")
+            result = subprocess.run([shell_path, "-c", command], input=b'{"model": {"display_name": "Opus"}}',
+                                    capture_output=True)
+        self.assertIn(b"Opus", result.stdout, result.stderr)
 
 
 class Setup(Case):

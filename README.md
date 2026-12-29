@@ -14,7 +14,8 @@ claude plugin install rz --marketplace b1nary0/rz-workflow
 Then start `claude` in a repository that uses it and run `/rz:setup`. It checks what's missing, asks for your settings,
 and goes through that repository's own steps.
 
-To update: `claude plugin marketplace update rz-workflow`, then `claude plugin update rz@rz-workflow`.
+To update: `claude plugin marketplace update rz-workflow`, then `claude plugin update rz@rz-workflow`. If you use RZ's
+status line, run `/rz:setup` afterwards: it refreshes the copy your settings use.
 
 ## What's in it
 
@@ -71,6 +72,19 @@ Anywhere else, the commands are printed for you to run. Lanes' tab colours, prog
 Konsole only so far. To add one, write a class in `scripts/rzworkflow/terminals.py`.
 
 `claude --coordinate <repo>` works in bash, zsh and PowerShell 7, after `rz-workflow shell install`.
+
+## Status line
+
+`/rz:setup` asks whether you want RZ's status line or your own. RZ's shows the repository set with
+`/rz:project-context`, model, effort, branch, context used, and the plan's 5-hour limit with its reset time.
+
+| Command | What it does |
+|---|---|
+| `rz-workflow statusline install` | Sets `statusLine` in your Claude settings. Refuses if you have your own, unless you add `--replace` |
+| `rz-workflow statusline remove` | Puts your old one back, or none if you had none |
+
+The settings run a copy in `~/.config/rz-workflow`, since the plugin's folder changes with each version. It needs only
+Python and Git. Checked on Linux only so far.
 
 ## Working on the plugin
 

@@ -26,6 +26,11 @@ def home() -> Path:
     return Path(os.environ.get("RZ_WORKFLOW_HOME") or Path.home() / ".config" / "rz-workflow")
 
 
+def claude_home() -> Path:
+    """Claude Code's own folder for this person."""
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+
+
 def read_json(path: Path) -> dict:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -48,7 +53,7 @@ def write_text(path: Path, text: str) -> None:
 
 
 def write_json(path: Path, data: dict) -> None:
-    write_text(path, json.dumps(data, indent=2) + "\n")
+    write_text(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
 # me
