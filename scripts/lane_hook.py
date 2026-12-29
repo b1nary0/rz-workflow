@@ -6,7 +6,7 @@ The lane's Claude session runs it from its settings file:
                                         # a resume or compaction keeps the recorded state
     lane_hook.py <dir> <lane> stop      # Stop: the lane finished its turn
     lane_hook.py <dir> <lane> notify    # Notification: only permission prompts count
-and `rze-workflow lane done` runs it as the last landing step:
+and `rz-workflow lane done` runs it as the last landing step:
     lane_hook.py <dir> <lane> done      # landed, free for more work
 It appends one line to <dir>/attention.log and records <dir>/state/<lane>.json, which the watch uses to colour the
 lane's tab and to notice when the user has answered.

@@ -6,7 +6,7 @@ argument-hint: "[-N] [graph | <TEAM>-n ...]"
 
 # Lanes: parallel issues in their own tabs
 
-This skill comes from the shared `rze` plugin. **Read the repository's `.claude/workflow/config.json` and `repo.md` first.**
+This skill comes from the shared `rz` plugin. **Read the repository's `.claude/workflow/config.json` and `repo.md` first.**
 
 - `<main>` is the main checkout: the folder that holds the shared `.git`, also when you're in a worktree
 - `<TEAM>` is `linear.team` in `config.json`
@@ -14,7 +14,7 @@ This skill comes from the shared `rze` plugin. **Read the repository's `.claude/
 - `<dir>` is `<scratchpad>/lanes`: this coordinator's lanes folder
 - `repo.md` says what counts as a small issue, and gives overlap hints for planning
 
-Run `rze-workflow` with the Bash tool, from the repository (or add `--repo <TEAM>`). The lane prompt is shared; what the repository adds to it is `.claude/workflow/lane.md`, and what this user adds is `~/.config/rze-workflow/rules.md`, if they have one.
+Run `rz-workflow` with the Bash tool, from the repository (or add `--repo <TEAM>`). The lane prompt is shared; what the repository adds to it is `.claude/workflow/lane.md`, and what this user adds is `~/.config/rz-workflow/rules.md`, if they have one.
 
 One lane works on one Linear issue. A lane is named after its issue's ID, **`<TEAM>-N`**. That name is used for:
 
@@ -28,11 +28,11 @@ This session is the **coordinator**. It plans the lanes, starts them, starts lan
 
 ## Arguments
 
-`/rze:lanes -N …` sets **N, the most lanes running at once** for this invocation; for example `/rze:lanes -4` allows four. It counts every lane tab this coordinator has open, including the small-items lane, but not lanes from other sessions. Without `-N`, the limit is 3. The rest of the arguments name the issues to run (`/rze:lanes -2 ABC-12 ABC-14`); with none, use the issues the user names in the request.
+`/rz:lanes -N …` sets **N, the most lanes running at once** for this invocation; for example `/rz:lanes -4` allows four. It counts every lane tab this coordinator has open, including the small-items lane, but not lanes from other sessions. Without `-N`, the limit is 3. The rest of the arguments name the issues to run (`/rz:lanes -2 ABC-12 ABC-14`); with none, use the issues the user names in the request.
 
 While lanes run, the limit holds: when a lane lands and frees a slot, start the next waiting issue; when every slot is full, an unblocked issue waits for one. Tell the user in one line when an unblocked issue is waiting for a slot. The user can change N at any time ("allow 5 lanes").
 
-## Running a work graph (`/rze:lanes -N graph`)
+## Running a work graph (`/rz:lanes -N graph`)
 
 `graph` runs the team's work graph, built with the work-graph skill: `~/.claude/work-graphs/<TEAM>.md`. If the file is missing, or its Status isn't `active`, say so and stop.
 
@@ -78,14 +78,14 @@ A small issue follows the same per-issue workflow, with the lighter verification
 For each lane that starts now:
 
 ```bash
-rze-workflow lane start <TEAM>-N --dir <dir> --title "<the issue's title>" \
+rz-workflow lane start <TEAM>-N --dir <dir> --title "<the issue's title>" \
   --others "<one line per other lane: - ID, title, and the areas it touches>" \
   --depends "<for a lane that starts now and lands after: which issue must be on the base first, and which parts may be built before it lands>"
 ```
 
 - Leave out `--others` or `--depends` when there's nothing to say.
 - `--notes "<text>"` adds anything else this lane should know (a colour to pick, overlap with another lane, "start with the discussion").
-- The small-items lane: `rze-workflow lane start --small <TEAM>-a <TEAM>-b --dir <dir> --title "<a's>" --title "<b's>"`, in the order they're to be worked.
+- The small-items lane: `rz-workflow lane start --small <TEAM>-a <TEAM>-b --dir <dir> --title "<a's>" --title "<b's>"`, in the order they're to be worked.
 - `--dry-run` prints the prompt and starts nothing.
 
 It creates the worktree and branch from the main checkout's current branch, writes the lane's prompt and its attention hooks into `<dir>`, opens the tab, and waits until Claude runs in it. Allow 2 minutes. A worktree that's already there on the right branch is kept, so a lane whose tab was lost can be started again.
@@ -95,9 +95,9 @@ It creates the worktree and branch from the main checkout's current branch, writ
 
 Tell the user which lanes started (the tab, the session ID and the base). They review and approve each lane in its own tab.
 
-**Start the watch**, if it isn't running yet: a background Bash (not a Monitor) running `rze-workflow lane watch --dir <dir>`. It colours the tabs and prints nothing, so it needs no re-arming. Stop it when the last lane is cleaned up.
+**Start the watch**, if it isn't running yet: a background Bash (not a Monitor) running `rz-workflow lane watch --dir <dir>`. It colours the tabs and prints nothing, so it needs no re-arming. Stop it when the last lane is cleaned up.
 
-**Start the closed-tab watch** too, if it isn't running yet: a background Bash running `rze-workflow lane closed --dir <dir>`. It exits when a lane's tab has closed, printing `finished <lane> <branch>` (its state is `done`: it landed and marked itself free) or `unfinished <lane>`, one line per lane, and never reports one twice. On each exit, act on its lines (step 4, "When the user closes a lane's tab"), then start it again while any lane runs. Stop it with the other watch.
+**Start the closed-tab watch** too, if it isn't running yet: a background Bash running `rz-workflow lane closed --dir <dir>`. It exits when a lane's tab has closed, printing `finished <lane> <branch>` (its state is `done`: it landed and marked itself free) or `unfinished <lane>`, one line per lane, and never reports one twice. On each exit, act on its lines (step 4, "When the user closes a lane's tab"), then start it again while any lane runs. Stop it with the other watch.
 
 **Where tabs can't be watched** (anything but Konsole today, so Windows too), both exit at once and say so. Start neither again. There are no colours, and you won't notice a closed tab: tell the user that once. Then, and only then, tell the user in one line when a lane needs them, reading `<dir>/attention.log` yourself.
 
@@ -119,13 +119,13 @@ Tell the user which lanes started (the tab, the session ID and the base). They r
 
 ## Attention highlights
 
-How a lane tells the coordinator it needs the user, and how its tab shows that. The plugin's `scripts/lane_hook.py` and `scripts/rzeworkflow/lane_watch.py` implement these rules; change them and this section together.
+How a lane tells the coordinator it needs the user, and how its tab shows that. The plugin's `scripts/lane_hook.py` and `scripts/rzworkflow/lane_watch.py` implement these rules; change them and this section together.
 
 **What counts as needing the user** (`lane_hook.py`, run by the lane's own hooks):
 - **Start** (SessionStart): a new session (source `startup`) is working. It records the state `working` silently, so the tab turns orange as soon as the lane's Claude session starts, not at its first Stop. A resume, a `/clear` or a compaction keeps the state already recorded: Claude Code also compacts idle sessions, and a resumed one waits for the user, so neither means the lane is working.
 - **Stop**: the lane finished its turn. The event reads `waiting for you: <the end of its last message>` (up to 200 characters).
 - **Notification**: only a **permission prompt** counts (`needs permission: <message>`). Idle reminders are ignored, since they repeat the Stop event.
-- **Done**: the lane runs `rze-workflow lane done` as its last landing step, once its commit is on the base and its issue is Done and archived (the lane prompt says so). It records the state `done` silently and marks the lane **landed**. From then on every Stop keeps it `done` and reports `free: <the end of its last message>`, even after the user has asked it for more: a landed lane isn't waiting on the user. It stays landed until the lane switches to another issue's branch (the small-items lane starting its next issue). The branch is read from the session's own folder at the first Stop after the done command.
+- **Done**: the lane runs `rz-workflow lane done` as its last landing step, once its commit is on the base and its issue is Done and archived (the lane prompt says so). It records the state `done` silently and marks the lane **landed**. From then on every Stop keeps it `done` and reports `free: <the end of its last message>`, even after the user has asked it for more: a landed lane isn't waiting on the user. It stays landed until the lane switches to another issue's branch (the small-items lane starting its next issue). The branch is read from the session's own folder at the first Stop after the done command.
 - Each event (apart from the silent Start and Done) appends one line to `<dir>/attention.log` (`HH:MM <lane> <what>`); each records `<dir>/state/<lane>.json`: the lane's Konsole session (`KONSOLE_DBUS_SESSION`), its transcript, the transcript's size at that moment, the state (`attention` or `done`), and the event.
 - **An answer** is a `user` record in the transcript that carries the user's words. Tool results are stored as `user` records too and don't count after a Stop (`lane_state.py`), nor does a compaction's summary (`isCompactSummary`), which is also a `user` record. A message from another session (a meta record whose `origin.kind` is `peer`, e.g. the coordinator's next issue) does count: it wakes the lane. While a permission prompt or a question waits (the state came from Notification), its tool result is the answer and does count.
 
@@ -158,7 +158,7 @@ How a lane tells the coordinator it needs the user, and how its tab shows that. 
 - `unfinished`: it closed before landing, so its worktree may hold work. Clean up nothing; tell the user in one line and ask.
 - The small-items lane: remove its worktree only once its last issue has landed.
 
-For each finished lane, once its Claude session has exited: `rze-workflow lane clean <TEAM>-N --dir <dir>` (or `small`). It removes the worktree, deletes the branch, and removes the lane's files from `<dir>`.
+For each finished lane, once its Claude session has exited: `rz-workflow lane clean <TEAM>-N --dir <dir>` (or `small`). It removes the worktree, deletes the branch, and removes the lane's files from `<dir>`.
 
 - It refuses, and removes nothing, while the session runs, or when commits haven't landed or files are uncommitted. Show the user what is left. Don't force it.
 - The small-items lane: clean it up once its last issue has landed. It deletes each issue's branch itself as it lands.

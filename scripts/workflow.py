@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""rze-workflow: the shared workflow's commands. See each command's --help."""
+"""rz-workflow: the shared workflow's commands. See each command's --help."""
 from __future__ import annotations
 
 import argparse
@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rzeworkflow import PLUGIN_ROOT, Problem, archive, coordinate, doctor, lane_watch, lanes, plugin_version, repos, settings, shell  # noqa: E402
+from rzworkflow import PLUGIN_ROOT, Problem, archive, coordinate, doctor, lane_watch, lanes, plugin_version, repos, settings, shell  # noqa: E402
 
 
 def init(start: Path) -> int:
@@ -56,7 +56,7 @@ def show(title: Path, keys, values) -> int:
 
 
 def parser() -> argparse.ArgumentParser:
-    top = argparse.ArgumentParser(prog="rze-workflow", description="The shared RZE workflow's commands.")
+    top = argparse.ArgumentParser(prog="rz-workflow", description="The shared RZ workflow's commands.")
     top.add_argument("--version", action="version", version=plugin_version())
     commands = top.add_subparsers(dest="command", required=True, metavar="command")
 
@@ -129,7 +129,7 @@ def run(arguments) -> int:
         if action[0] == "set" and len(action) == 3:
             print(f"{action[1]} = {settings.set_local(repo, *action[1:])}")
             return 0
-    raise Problem(f"usage: rze-workflow {args.command} --help")
+    raise Problem(f"usage: rz-workflow {args.command} --help")
 
 
 if __name__ == "__main__":

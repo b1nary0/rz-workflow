@@ -1,7 +1,7 @@
 <!--
 What this repository adds to the lane prompt, the first message of each lane (the lanes skill). The shared prompt already
 covers the worktree, the workflow's steps, landing and the general rules. Check the result:
-rze-workflow lane start <ISSUE> --dir . --dry-run
+rz-workflow lane start <ISSUE> --dir . --dry-run
 
 Keep the headings: others are refused. Leave one out if there's nothing to add. "Commit", "Before the fast-forward" and
 "After landing" are bullets inside a step. {{MAIN}}, {{WORKTREE}}, {{LANE}}, {{BASE}} and {{TEAM}} are filled in.

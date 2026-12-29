@@ -70,7 +70,7 @@ def base_of(repo) -> str:
 def sections(repo) -> dict[str, str]:
     file = repo.path / LANE_MD
     if not file.is_file():
-        raise Problem(f"{repo.name} has no {LANE_MD.as_posix()}, which its lanes need. `rze-workflow init` adds one")
+        raise Problem(f"{repo.name} has no {LANE_MD.as_posix()}, which its lanes need. `rz-workflow init` adds one")
     text = re.sub(r"<!--.*?-->", "", file.read_text(encoding="utf-8"), flags=re.S)
     found = dict(SECTIONS)
     for part in re.split(r"^## ", text, flags=re.M)[1:]:
@@ -178,7 +178,7 @@ def run(folder: Path, lane: str, name: str) -> int:
     """In the lane's tab: become its Claude session."""
     text = (folder / f"{lane}.md").read_text(encoding="utf-8")
     claude = coordinate.claude()
-    dev = ["--plugin-dir", os.environ["RZE_WORKFLOW_DEV"]] if os.environ.get("RZE_WORKFLOW_DEV") else []
+    dev = ["--plugin-dir", os.environ["RZ_WORKFLOW_DEV"]] if os.environ.get("RZ_WORKFLOW_DEV") else []
     command = [claude, *dev, "--name", name, "--settings", str(folder / f"settings-{lane}.json"), text]
     if os.name == "nt":
         return subprocess.call(command)

@@ -12,7 +12,7 @@ Turn a team's open Linear issues into a **work graph**. The graph has the issues
 
 ## 0. Which team
 
-This skill comes from the shared `rze` plugin.
+This skill comes from the shared `rz` plugin.
 
 - The team is `linear.team` in `.claude/workflow/config.json` (`<TEAM>`). `<main>` is the main checkout: the folder that holds the shared `.git`, also when you're in a worktree. Read the `linear` skill and `.claude/workflow/linear.md` first.
 - If it's unclear, ask which team.
@@ -104,7 +104,7 @@ Kinds are `lane`, `small`, `discussion first`, `epic` and `held`. The waves are 
 
 ## 5. Hand off to lanes
 
-- The lanes skill runs the graph with `/rze:lanes -N graph`. Tell the user that command; start wave 1 only on their go.
+- The lanes skill runs the graph with `/rz:lanes -N graph`. Tell the user that command; start wave 1 only on their go.
 - If the repository has no `.claude/workflow/lane.md` yet, which lanes need, stop after step 4 and say so.
 
 ## Rules while the graph runs

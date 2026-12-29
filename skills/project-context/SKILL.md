@@ -1,15 +1,15 @@
 ---
 name: project-context
-description: Point this session at one of the repositories in this folder, by its Linear team key or folder name, so it follows that repository's rules and skills. Use when the user runs /rze:project-context, or starts work on one repository from a session in the folder above the repositories.
+description: Point this session at one of the repositories in this folder, by its Linear team key or folder name, so it follows that repository's rules and skills. Use when the user runs /rz:project-context, or starts work on one repository from a session in the folder above the repositories.
 argument-hint: "<repo: team key or folder>"
-allowed-tools: Bash(rze-workflow coordinate list)
+allowed-tools: Bash(rz-workflow coordinate list)
 ---
 
 # Project context
 
 Repository: `$ARGUMENTS`
 
-1. Run `rze-workflow coordinate list` with the Bash tool: it lists each repository as `<team> (<name>): <folder>`. Match
+1. Run `rz-workflow coordinate list` with the Bash tool: it lists each repository as `<team> (<name>): <folder>`. Match
    the argument to the team or name, ignoring case. With no argument or no match, show the list and ask.
 2. Read `<folder>/CLAUDE.md` and `<folder>/.claude/workflow/config.json`, and `repo.md` beside it if there is one. Follow
    them for the rest of the session.

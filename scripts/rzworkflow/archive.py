@@ -81,8 +81,8 @@ def main(repo, dry_run: bool) -> int:
     if not repo.config["linear"].get("archiveSweep"):
         raise Problem(f"{repo.name} doesn't use the archive sweep (linear.archiveSweep in its config.json)")
     if not dry_run and settings.load().get("approve-archive") != "yes":
-        raise Problem("this user hasn't approved archiving without asking. Show them `rze-workflow archive --dry-run` "
-                      "and ask. If they agree to it from now on: rze-workflow me set approve-archive yes")
+        raise Problem("this user hasn't approved archiving without asking. Show them `rz-workflow archive --dry-run` "
+                      "and ask. If they agree to it from now on: rz-workflow me set approve-archive yes")
     issues, failed = choose(team_issues(repo.team)), False
     for issue in issues:
         state = issue["state"]["type"]

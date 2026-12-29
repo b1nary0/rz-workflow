@@ -6,5 +6,5 @@ for python in python3 python; do
         exec "$python" "$here/scripts/workflow.py" "$@"
     fi
 done
-echo "rze-workflow needs Python 3.10 or later on PATH." >&2
+echo "rz-workflow needs Python 3.10 or later on PATH." >&2
 exit 1

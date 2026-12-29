@@ -143,7 +143,7 @@ def detect():
             return terminal()
     if wanted != "auto":
         raise Problem(f"your terminal setting is {wanted}, which isn't available here. "
-                      "Change it: rze-workflow me set terminal auto")
+                      "Change it: rz-workflow me set terminal auto")
     return None
 
 

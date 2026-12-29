@@ -5,7 +5,7 @@ description: How this repository's work is tracked in Linear (the workspace and 
 
 # Linear
 
-This skill comes from the shared `rze` plugin. Two per-repository files go with it:
+This skill comes from the shared `rz` plugin. Two per-repository files go with it:
 
 - `.claude/workflow/config.json`: under `linear`, the workspace, the team key, and whether the archive sweep is on (`archiveSweep`).
 - `.claude/workflow/linear.md`: the team's projects, how its issues are written, and its per-issue workflow. **Read it first**, before any Linear work.
@@ -30,7 +30,7 @@ When to run it:
 - **Right after you set an issue Done or Canceled.** Finish its edits first (the Result note, the commit hash).
 - **At the start of any Linear work.** That catches issues the user closed in Linear itself.
 
-How: `rze-workflow archive`, with the Bash tool, from anywhere in the repository (or `--repo <TEAM>`).
+How: `rz-workflow archive`, with the Bash tool, from anywhere in the repository (or `--repo <TEAM>`).
 - It applies the rule to that team's issues only, archives children before their parents, and prints what it archived.
 - `--dry-run` lists what it would archive without changing anything.
 - Each user decides whether it may run without asking. If they've approved it, run it, and say in one line what was archived. If they haven't, it refuses and says so: show them the `--dry-run` list and ask.
@@ -47,7 +47,7 @@ How: `rze-workflow archive`, with the Bash tool, from anywhere in the repository
 
 ## The API key and views
 
-- The key is in `~/.config/linear-api-key`, unless `rze-workflow me show` names another file. Read it only inside the command (`-H "Authorization: $(tr -d '[:space:]' < ~/.config/linear-api-key)"`). Never print it, log it or copy it anywhere.
+- The key is in `~/.config/linear-api-key`, unless `rz-workflow me show` names another file. Read it only inside the command (`-H "Authorization: $(tr -d '[:space:]' < ~/.config/linear-api-key)"`). Never print it, log it or copy it anywhere.
 - Endpoint: `https://api.linear.app/graphql`.
 - **Show the user every write before you run it**, apart from an archive sweep they've approved (above).
 - **Views:**

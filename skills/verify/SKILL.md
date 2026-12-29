@@ -5,7 +5,7 @@ description: How to verify a change before reporting it - the general rules and 
 
 # Verify a change
 
-This skill comes from the shared `rze` plugin. It holds what's true everywhere: the rules, and the stages in their order. **What each stage runs is per repository**, in `<main>/.claude/workflow/verify.md` (`<main>` is the main checkout: the folder that holds the shared `.git`, also when you're in a worktree). Read that file each time you verify, from the main checkout, so you always follow the current one.
+This skill comes from the shared `rz` plugin. It holds what's true everywhere: the rules, and the stages in their order. **What each stage runs is per repository**, in `<main>/.claude/workflow/verify.md` (`<main>` is the main checkout: the folder that holds the shared `.git`, also when you're in a worktree). Read that file each time you verify, from the main checkout, so you always follow the current one.
 
 ## The stages
 
@@ -26,7 +26,7 @@ A small issue (as `repo.md` defines it) takes the lighter version where a sectio
 - **The base:** compare against a temporary worktree of the base, made in a fresh `mktemp -d` folder (`git worktree add --detach <that folder>/head <base>`), and remove it afterwards with `git worktree remove <literal path>`.
 - **Fresh folders:** settings, scratch clones and outputs go in fresh `mktemp -d` folders under your session's scratchpad. Never clear an old folder to reuse it, and never `rm -rf` a path built from a variable or a glob.
 - **Clean up after landing:** once the issue has landed (or is dropped), delete the folders its verification made, each by its literal path: base worktrees (`git worktree remove`), scratch clones, render and mutation folders, benchmark copies. Keep only scripts you'll reuse. The scratchpad is often on a RAM-backed `/tmp`, and one full verification can leave gigabytes. Pictures the user may want to see again are copied somewhere lasting first (ask the coordinator where).
-- **Never write to a real repository** you're testing against: anything that writes uses a scratch clone (`git clone --no-hardlinks <repo> <fresh folder>/…`). A local value such as the test repository comes from `rze-workflow local get <key>` (the `local-settings` skill); if it isn't set, stop and ask the user, never guess.
+- **Never write to a real repository** you're testing against: anything that writes uses a scratch clone (`git clone --no-hardlinks <repo> <fresh folder>/…`). A local value such as the test repository comes from `rz-workflow local get <key>` (the `local-settings` skill); if it isn't set, stop and ask the user, never guess.
 - **Restore** temporary code (mutation checks, debugging) from a scratchpad copy of the file, never with `git checkout` or `git stash`.
 - **Tests through the runner:** when `verify.md` names a test runner, every test run goes through it, at every stage and while building too, targeted runs included (name the tests), so the lane's tab shows the count (the lanes skill's "Test runs"). Never call the test framework directly.
 - **Capping memory:** on Linux, run a test or mutant that may use too much in a cgroup, with a timeout: `timeout 1800 systemd-run --user --scope --quiet -p MemoryMax=6G -p MemorySwapMax=0 <command>`. Over the limit it's killed (exit 137). Don't use `prlimit --as` or `RLIMIT_AS`: each thread reserves address space it never uses, so threads fail to start and the run hangs. A run with no CPU use and no progress is hung, not slow.

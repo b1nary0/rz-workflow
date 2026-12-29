@@ -1,7 +1,7 @@
 """The `claude --coordinate <repo>` command: a small function in the user's shell profile.
 
 A plugin can't add commands to the user's own shell, so setup does. The function runs launch.py, copied to a fixed
-place (~/.config/rze-workflow), because the plugin's own folder changes with each version. launch.py asks Claude where
+place (~/.config/rz-workflow), because the plugin's own folder changes with each version. launch.py asks Claude where
 the plugin is now.
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import PLUGIN_ROOT, Problem, settings
 
-BEGIN, END = "# >>> rze-workflow >>>", "# <<< rze-workflow <<<"
+BEGIN, END = "# >>> rz-workflow >>>", "# <<< rz-workflow <<<"
 BLOCK = re.compile(re.escape(BEGIN) + r".*?" + re.escape(END) + r"\n?", re.S)
 OWN_FUNCTION = re.compile(r"^\s*(function\s+(global:)?claude\b|claude\s*\(\)|alias\s+claude=)", re.M | re.I)
 
@@ -29,7 +29,7 @@ def profile() -> tuple[str, Path]:
     if os.name == "nt":
         pwsh = shutil.which("pwsh")
         if not pwsh:
-            raise Problem("claude --coordinate needs PowerShell 7 on Windows. Without it, use /rze:coordinate")
+            raise Problem("claude --coordinate needs PowerShell 7 on Windows. Without it, use /rz:coordinate")
         out = subprocess.run([pwsh, "-NoProfile", "-Command", "$PROFILE.CurrentUserCurrentHost"],
                              capture_output=True, text=True).stdout.strip()
         return "powershell", Path(out)

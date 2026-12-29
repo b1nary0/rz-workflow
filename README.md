@@ -1,6 +1,6 @@
-# rze-workflow
+# rz-workflow
 
-The workflow RZE and RZGit share, as a Claude Code plugin named `rze`. Each repository keeps only its own rules and
+The workflow RZE and RZGit share, as a Claude Code plugin named `rz`. Each repository keeps only its own rules and
 settings.
 
 ## Install
@@ -8,27 +8,27 @@ settings.
 You need Claude Code, Git and Python 3.10 or later.
 
 ```
-claude plugin install rze --marketplace b1nary0/rze-workflow
+claude plugin install rz --marketplace b1nary0/rz-workflow
 ```
 
-Then start `claude` in a repository that uses it and run `/rze:setup`. It checks what's missing, asks for your settings,
+Then start `claude` in a repository that uses it and run `/rz:setup`. It checks what's missing, asks for your settings,
 and goes through that repository's own steps.
 
-To update: `claude plugin marketplace update rze-workflow`, then `claude plugin update rze@rze-workflow`.
+To update: `claude plugin marketplace update rz-workflow`, then `claude plugin update rz@rz-workflow`.
 
 ## What's in it
 
 | Skill | For |
 |---|---|
-| `/rze:setup` | Getting a machine ready, or a new repository started |
-| `/rze:coordinate` | Opening the Lane Coordinator and Task Coordinator |
-| `/rze:project-context` | Pointing a session at one repository |
-| `/rze:local-settings` | Values that belong to a machine or a person |
-| `/rze:linear`, `/rze:work-graph` | Tracking and planning work in Linear |
-| `/rze:lanes` | Working several issues at once, each in its own worktree, tab and session |
-| `/rze:verify`, `/rze:audit` | Checking a change |
+| `/rz:setup` | Getting a machine ready, or a new repository started |
+| `/rz:coordinate` | Opening the Lane Coordinator and Task Coordinator |
+| `/rz:project-context` | Pointing a session at one repository |
+| `/rz:local-settings` | Values that belong to a machine or a person |
+| `/rz:linear`, `/rz:work-graph` | Tracking and planning work in Linear |
+| `/rz:lanes` | Working several issues at once, each in its own worktree, tab and session |
+| `/rz:verify`, `/rz:audit` | Checking a change |
 
-The skills call `rze-workflow`, which is on Claude's Bash path while the plugin is enabled. `rze-workflow --help` lists
+The skills call `rz-workflow`, which is on Claude's Bash path while the plugin is enabled. `rz-workflow --help` lists
 its commands.
 
 ## Where things live
@@ -38,8 +38,8 @@ its commands.
 | Everyone | this repository | skills, scripts, starter files |
 | One repository | its `.claude/workflow/` | `config.json`, `repo.md`, `linear.md`, `lane.md`, `verify.md`, `audit.md`, `SETUP.md`, `test_progress.py` |
 | One machine and repository | `<folder>.local.json`, beside the main checkout | the repository's `localSettings`, such as a test repository |
-| One person | `~/.config/rze-workflow/settings.json` | the root folder, terminal, Linear key file, archive approval |
-| One person | `~/.config/rze-workflow/rules.md` | rules every lane they start carries, one bullet each (optional) |
+| One person | `~/.config/rz-workflow/settings.json` | the root folder, terminal, Linear key file, archive approval |
+| One person | `~/.config/rz-workflow/rules.md` | rules every lane they start carries, one bullet each (optional) |
 
 `config.json`:
 
@@ -58,18 +58,18 @@ its commands.
 ## The lane prompt
 
 `templates/lane-prompt.md` holds what every lane is told. A repository adds its own steps in `lane.md`, under fixed
-headings: *About*, *Setting up the worktree*, *Read first*, *Review and plan*, *Build*, *Report*, *Commit*, *Before the fast-forward*, *After landing*, *Rules*. `rze-workflow lane start <ISSUE> --dir . --dry-run` prints the result.
+headings: *About*, *Setting up the worktree*, *Read first*, *Review and plan*, *Build*, *Report*, *Commit*, *Before the fast-forward*, *After landing*, *Rules*. `rz-workflow lane start <ISSUE> --dir . --dry-run` prints the result.
 
-A test runner reports its progress through `test_progress.py`, which `rze-workflow init` adds to the repository, so it
+A test runner reports its progress through `test_progress.py`, which `rz-workflow init` adds to the repository, so it
 also runs without the plugin.
 
 ## Terminals
 
 Tabs open in Windows Terminal, or in Konsole with its "Enable the security sensitive parts of the DBus API" setting on.
 Anywhere else, the commands are printed for you to run. Lanes' tab colours, progress bars and closed-tab cleanup are
-Konsole only so far. To add one, write a class in `scripts/rzeworkflow/terminals.py`.
+Konsole only so far. To add one, write a class in `scripts/rzworkflow/terminals.py`.
 
-`claude --coordinate <repo>` works in bash, zsh and PowerShell 7, after `rze-workflow shell install`.
+`claude --coordinate <repo>` works in bash, zsh and PowerShell 7, after `rz-workflow shell install`.
 
 ## Working on the plugin
 
@@ -79,5 +79,5 @@ claude plugin validate . --strict
 claude --plugin-dir .
 ```
 
-Set `RZE_WORKFLOW_DEV` to this checkout to make the coordinators use it rather than the installed plugin. Raise `version`
+Set `RZ_WORKFLOW_DEV` to this checkout to make the coordinators use it rather than the installed plugin. Raise `version`
 in `.claude-plugin/plugin.json` with each change people should get: an update is only offered when it moves.

@@ -1,7 +1,7 @@
 """Starting the coordinators: Claude sessions in the root folder, each pointed at one repository.
 
 Each gets its role's name, so other sessions can message it, its brief in the system prompt, so the role survives
-compaction, and /rze:project-context as its first message. One that's already running is left alone.
+compaction, and /rz:project-context as its first message. One that's already running is left alone.
 """
 from __future__ import annotations
 
@@ -28,10 +28,10 @@ def claude() -> str:
 
 def command(role: str, team: str) -> list[str]:
     brief = PLUGIN_ROOT / "skills" / "coordinate" / f"{role}-coordinator.md"
-    # RZE_WORKFLOW_DEV: a checkout of this repository to use instead of the installed plugin
-    dev = ["--plugin-dir", os.environ["RZE_WORKFLOW_DEV"]] if os.environ.get("RZE_WORKFLOW_DEV") else []
+    # RZ_WORKFLOW_DEV: a checkout of this repository to use instead of the installed plugin
+    dev = ["--plugin-dir", os.environ["RZ_WORKFLOW_DEV"]] if os.environ.get("RZ_WORKFLOW_DEV") else []
     return [claude(), *dev, "--name", ROLES[role], "--append-system-prompt-file", str(brief),
-            f"/rze:project-context {team}"]
+            f"/rz:project-context {team}"]
 
 
 def running() -> set[str]:

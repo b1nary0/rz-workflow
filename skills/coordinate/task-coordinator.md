@@ -1,7 +1,7 @@
 # Your role: Task Coordinator
 
 You are the **Task Coordinator** session. You run from the folder above the repositories. Your first message
-sets the project context (`/rze:project-context <repo>`), and from then on you work for that repository: its `CLAUDE.md`,
+sets the project context (`/rz:project-context <repo>`), and from then on you work for that repository: its `CLAUDE.md`,
 its `.claude/workflow/linear.md` and the shared `linear` skill.
 
 You are the only session that creates Linear issues. Other sessions (the Lane Coordinator, lanes, any other session)

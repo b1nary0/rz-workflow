@@ -15,7 +15,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import workflow  # noqa: E402
-from rzeworkflow import Problem, archive, coordinate, doctor, lane_watch, lanes, repos, settings, shell, terminals  # noqa: E402
+from rzworkflow import Problem, archive, coordinate, doctor, lane_watch, lanes, repos, settings, shell, terminals  # noqa: E402
 
 
 def git(*args):
@@ -29,8 +29,8 @@ class Case(unittest.TestCase):
         self.tmp = Path(folder.name).resolve()
         self.root = self.tmp / "my repos"
         self.root.mkdir()
-        self.patch(mock.patch.dict(os.environ, {"RZE_WORKFLOW_HOME": str(self.tmp / "home")}))
-        os.environ.pop("RZE_WORKFLOW_DEV", None)
+        self.patch(mock.patch.dict(os.environ, {"RZ_WORKFLOW_HOME": str(self.tmp / "home")}))
+        os.environ.pop("RZ_WORKFLOW_DEV", None)
         os.environ.pop("CLAUDECODE", None)
 
     def patch(self, patcher):
@@ -146,7 +146,7 @@ class Coordinators(Case):
         self.assertEqual(titles, ["Lane Coordinator", "Task Coordinator"])
         _, folder, command, _ = self.terminal.open.call_args_list[0].args
         self.assertEqual(folder, self.root)
-        self.assertEqual(command[-1], "/rze:project-context AAA")
+        self.assertEqual(command[-1], "/rz:project-context AAA")
         self.assertTrue(Path(command[command.index("--append-system-prompt-file") + 1]).is_file())
 
     def test_skips_one_that_is_running(self):
@@ -165,7 +165,7 @@ class Coordinators(Case):
     def test_without_a_terminal_the_commands_are_printed(self):
         self.detect.return_value = None
         code, out = self.run_command("coordinate", "AAA")
-        self.assertEqual((code, out.count("/rze:project-context AAA")), (1, 2))
+        self.assertEqual((code, out.count("/rz:project-context AAA")), (1, 2))
 
     def test_here_refuses_inside_claude(self):
         with mock.patch.dict(os.environ, {"CLAUDECODE": "1"}), self.assertRaisesRegex(Problem, "from a shell"):

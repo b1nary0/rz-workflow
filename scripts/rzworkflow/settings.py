@@ -1,6 +1,6 @@
 """What belongs to a person or a machine, never to a repository.
 
-  me     ~/.config/rze-workflow/settings.json   this person's choices, for every repository
+  me     ~/.config/rz-workflow/settings.json   this person's choices, for every repository
   local  <root>/<folder>.local.json             this machine's values for one repository, beside its main checkout.
                                                 Its keys come from localSettings in that repository's config.json.
 """
@@ -23,7 +23,7 @@ ME = {
 
 
 def home() -> Path:
-    return Path(os.environ.get("RZE_WORKFLOW_HOME") or Path.home() / ".config" / "rze-workflow")
+    return Path(os.environ.get("RZ_WORKFLOW_HOME") or Path.home() / ".config" / "rz-workflow")
 
 
 def read_json(path: Path) -> dict:
@@ -108,7 +108,7 @@ def stored_name(repo, key: str) -> str:
 
 def get_local(repo, key: str) -> str:
     value = read_json(local_file(repo)).get(stored_name(repo, key))
-    how = f"Ask the user for it, then run: rze-workflow local set {key} <value> --repo {repo.name}"
+    how = f"Ask the user for it, then run: rz-workflow local set {key} <value> --repo {repo.name}"
     if not value:
         raise Problem(f"{key} isn't set for {repo.name}. {how}")
     if local_keys(repo)[key].get("type") in ("folder", "repository") and not Path(value).is_dir():

@@ -47,7 +47,7 @@ def load(path: Path) -> Repo:
         config = json.loads(file.read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise Problem(f"{path} isn't set up for the workflow: it has no {CONFIG.as_posix()}. "
-                      "`rze-workflow init` adds starter files.")
+                      "`rz-workflow init` adds starter files.")
     except ValueError as error:
         raise Problem(f"{file} isn't valid JSON: {error}")
     if not isinstance(config, dict) or not isinstance(config.get("linear"), dict) or not config["linear"].get("team"):
@@ -69,10 +69,10 @@ def find_root(start: Path) -> Path:
     saved = settings.load().get("root")
     if saved:
         if not Path(saved).is_dir():
-            raise Problem(f"the root folder {saved} is gone. Set it again: rze-workflow me set root <folder>")
+            raise Problem(f"the root folder {saved} is gone. Set it again: rz-workflow me set root <folder>")
         return Path(saved)
     raise Problem("can't tell where your repositories are. Run this from one of them or the folder above them, or "
-                  "set it: rze-workflow me set root <folder>")
+                  "set it: rz-workflow me set root <folder>")
 
 
 def find(name: str | None, start: Path) -> Repo:

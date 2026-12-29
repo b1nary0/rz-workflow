@@ -19,13 +19,13 @@ def machine(start):
 
     root = settings.load().get("root")
     try:
-        yield bool(root), "root", root or f"not set; {repos.find_root(start)} looks right: rze-workflow me set root <folder>"
+        yield bool(root), "root", root or f"not set; {repos.find_root(start)} looks right: rz-workflow me set root <folder>"
     except Problem as problem:
         yield False, "root", str(problem)
 
     try:
         done = shell.installed()
-        yield done or None, "claude --coordinate", "installed" if done else "optional: rze-workflow shell install"
+        yield done or None, "claude --coordinate", "installed" if done else "optional: rz-workflow shell install"
     except Problem as problem:
         yield None, "claude --coordinate", str(problem)
 
@@ -49,7 +49,7 @@ def repository(repo):
         key, approved = settings.linear_key_file(), settings.load().get("approve-archive")
         yield key.is_file(), "Linear API key", str(key) if key.is_file() else f"no file at {key}"
         yield approved is not None, "archiving", {"yes": "approved", "no": "asks each time"}.get(
-            approved, "not decided: rze-workflow me set approve-archive yes|no")
+            approved, "not decided: rz-workflow me set approve-archive yes|no")
 
     for key, about in settings.local_keys(repo).items():
         try:

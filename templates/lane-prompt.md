@@ -50,7 +50,7 @@ Then:
    - Set the issue Done, and change the Result note to the hash now on `{{BASE}}`. Then run the archive sweep, if the repository uses it (the `linear` skill).
    {{AFTER LANDING}}
    - Tell the user the lane has landed, so the coordinator can start any lane waiting for it.
-   - Last, once nothing is left for this issue, mark the lane free: `rze-workflow lane done`, with the Bash tool.
+   - Last, once nothing is left for this issue, mark the lane free: `rz-workflow lane done`, with the Bash tool.
 
 ## Rules (carry them exactly)
 - Never `rm -rf` a path built from a variable or a glob. Use fresh `mktemp -d` folders under your session's scratchpad instead of clearing old ones.

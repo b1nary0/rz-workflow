@@ -5,7 +5,7 @@ description: Audit code for integrity, security, clarity, structure, architectur
 
 # Audit code
 
-This skill comes from the shared `rze` plugin. It holds the method. **What the code is checked against is per repository**, in `<main>/.claude/workflow/audit.md` (`<main>` is the main checkout: the folder that holds the shared `.git`, also when you're in a worktree): where the principles are written, the module layers, the security rules, the formatting, the hot paths and the known exceptions. Read it first, then the sources it names.
+This skill comes from the shared `rz` plugin. It holds the method. **What the code is checked against is per repository**, in `<main>/.claude/workflow/audit.md` (`<main>` is the main checkout: the folder that holds the shared `.git`, also when you're in a worktree): where the principles are written, the module layers, the security rules, the formatting, the hot paths and the known exceptions. Read it first, then the sources it names.
 
 **Which copy, in a worktree:** the main checkout's rules and `audit.md`. If the worktree has its own changes to them, use the worktree's, and say so.
 
