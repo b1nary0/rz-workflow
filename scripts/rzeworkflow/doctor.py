@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import shutil
 
-from . import Problem, plugin_version, repos, settings, shell, terminals, version_tuple
+from . import Problem, lanes, plugin_version, repos, settings, shell, terminals, version_tuple
 
 
 def machine(start):
@@ -37,6 +37,13 @@ def repository(repo):
 
     guide = repo.path / ".claude" / "workflow" / "SETUP.md"
     yield guide.is_file(), "SETUP.md", "its own steps are in it" if guide.is_file() else f"missing: {guide}"
+
+    if "lanes" in repo.config:
+        try:
+            lanes.sections(repo)
+            yield True, "lane.md", "lanes can start"
+        except Problem as problem:
+            yield False, "lane.md", str(problem)
 
     if repo.config["linear"].get("archiveSweep"):
         key, approved = settings.linear_key_file(), settings.load().get("approve-archive")

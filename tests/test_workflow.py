@@ -15,7 +15,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import workflow  # noqa: E402
-from rzeworkflow import Problem, archive, coordinate, doctor, repos, settings, shell, terminals  # noqa: E402
+from rzeworkflow import Problem, archive, coordinate, doctor, lane_watch, lanes, repos, settings, shell, terminals  # noqa: E402
 
 
 def git(*args):
@@ -200,6 +200,274 @@ class Terminals(Case):
             self.assertEqual(runs, [("/Sessions/7", "runCommand", "claude 'two words'")] * sent)
 
 
+class Lanes(Case):
+    def setUp(self):
+        super().setUp()
+        self.path = self.repo("One", "AAA", lanes={"testRuns": "run_tests"})
+        self.lane_md = self.path / lanes.LANE_MD
+        self.write("## About\n\nA test project.\n\n## Commit\n\n- Title it `{{LANE}}: x`.\n  - nested\n")
+        self.dir = self.tmp / "lanes dir"
+        self.wt = self.root / "One-AAA-1"
+        self.up = self.patch(mock.patch.object(coordinate, "running", return_value=set()))
+        self.terminal = mock.Mock()
+        self.terminal.open.side_effect = lambda title, *rest: self.up.return_value.add(title)
+        self.patch(mock.patch.object(terminals, "detect", return_value=self.terminal))
+
+    def write(self, text):
+        self.lane_md.write_text(text)
+        git("-C", str(self.path), "add", ".")
+        git("-C", str(self.path), "commit", "-q", "--allow-empty", "-m", "lane.md")
+
+    def lane(self, *arguments):
+        return self.run_command("lane", *arguments, "--dir", str(self.dir), cwd=self.path)
+
+    def prompt(self, *arguments):
+        return self.lane("start", *arguments, "--dry-run")[1]
+
+    def test_the_prompt_combines_the_shared_text_the_repositorys_and_the_users(self):
+        settings.write_text(settings.home() / "rules.md", "- Be brief.\n")
+        text = self.prompt("aaa-1", "--title", "Do it", "--others", "- AAA-2, x", "--notes", "Use blue.")
+        for part in ("Your issue: AAA-1, Do it.", "A test project.", "   - Title it `AAA-1: x`.\n     - nested\n",
+                     "- AAA-2, x", "Use blue.", "- Be brief.", f"Your worktree is {self.wt.as_posix()}", "`main`",
+                     "Nothing to set up."):
+            self.assertIn(part, text)
+        self.assertNotIn("{{", text)
+        self.assertNotIn("Small-items", text)
+        self.assertFalse(self.wt.exists() or self.dir.exists())
+
+    def test_every_section_has_a_place_in_the_prompt(self):
+        self.write("".join(f"## {h}\n\n- marks {h}\n\n" for h in lanes.SECTIONS))
+        text = self.prompt("AAA-1")
+        for heading in lanes.SECTIONS:
+            self.assertEqual(text.count(f"- marks {heading}\n"), 1, heading)
+
+    def test_a_mistake_in_lane_md_is_refused(self):
+        for text, error in (("## Comit\n\nx\n", "no section called 'Comit'"), ("## Rules\n\n{{NOPE}}\n", "NOPE")):
+            self.write(text)
+            with self.assertRaisesRegex(Problem, error):
+                self.prompt("AAA-1")
+
+    def test_the_starter_file_works(self):
+        self.write((ROOT / "templates" / "repo" / "lane.md").read_text())
+        self.assertNotIn("<!--", self.prompt("AAA-1"))
+
+    def test_only_this_teams_issues(self):
+        for name in ("BBB-1", "AAA", "AAA-1; rm"):
+            with self.assertRaisesRegex(Problem, "isn't an issue"):
+                self.prompt(name)
+
+    def test_start_makes_the_worktree_and_opens_its_tab(self):
+        code, out = self.lane("start", "AAA-1")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(lanes.git(self.wt, "branch", "--show-current"), "AAA-1")
+        title, folder, command, _ = self.terminal.open.call_args.args
+        self.assertEqual((title, folder), ("AAA-1", self.wt))
+        with mock.patch.object(coordinate, "claude", return_value="claude"), \
+                mock.patch.object(lanes.subprocess, "call") as call, mock.patch.object(lanes.os, "execv") as execv:
+            workflow.run(command[2:])
+        ran = (call.call_args.args[0] if os.name == "nt" else execv.call_args.args[1])
+        self.assertEqual(ran[1:3], ["--name", "AAA-1"])
+        self.assertIn("You are lane AAA-1", ran[-1])
+
+    def test_a_lane_that_lost_its_tab_can_start_again(self):
+        self.lane("start", "AAA-1")
+        with self.assertRaisesRegex(Problem, "already running"):
+            self.lane("start", "AAA-1")
+        self.up.return_value.clear()
+        (self.dir / "closed-reported").write_text("AAA-1\nAAA-2\n")
+        self.assertIn("kept", self.lane("start", "AAA-1")[1])
+        self.assertEqual((self.dir / "closed-reported").read_text(), "AAA-2\n")
+
+    def test_the_small_lane_starts_on_its_first_issue(self):
+        self.lane("start", "--small", "AAA-3", "AAA-4", "--title", "c", "--title", "d")
+        self.assertEqual(lanes.git(self.root / "One-small", "branch", "--show-current"), "AAA-3")
+        text = (self.dir / "small.md").read_text()
+        self.assertIn("in this order: AAA-3, AAA-4.", text)
+        self.assertIn("AAA-3, c; AAA-4, d", text)
+        self.assertEqual(self.terminal.open.call_args.args[0], "AAA-small")
+
+    def test_clean_removes_a_landed_lane_and_only_that(self):
+        self.lane("start", "AAA-1")
+        with self.assertRaisesRegex(Problem, "still running"):
+            self.lane("clean", "AAA-1")
+        self.up.return_value.clear()
+        git("-C", str(self.wt), "commit", "-q", "--allow-empty", "-m", "work")
+        with self.assertRaisesRegex(Problem, "haven't landed"):
+            self.lane("clean", "AAA-1")
+        git("-C", str(self.path), "merge", "-q", "--ff-only", "AAA-1")
+        (self.wt / "left").write_text("x")
+        with self.assertRaisesRegex(Problem, "worktree remove"):
+            self.lane("clean", "AAA-1")
+        self.assertTrue((self.dir / "AAA-1.md").exists())
+        (self.wt / "left").unlink()
+        self.lane("clean", "AAA-1")
+        self.assertFalse(self.wt.exists() or (self.dir / "AAA-1.md").exists())
+        self.assertEqual(lanes.git(self.path, "branch", "--list", "AAA-1"), "")
+
+
+class Hook(Case):
+    """The hook as Claude Code runs it: the command in the settings file, with JSON on stdin."""
+    def setUp(self):
+        super().setUp()
+        self.dir = self.tmp / "lanes dir"
+        self.dir.mkdir()
+        shutil.copy(ROOT / "scripts" / "lane_hook.py", self.dir)
+        self.hooks = lanes.session_settings(self.dir, "AAA-1")
+        self.where = self.repo("One")
+
+    def fire(self, event, **data):
+        command = self.hooks["hooks"][event][0]["hooks"][0]["command"]
+        env = {**os.environ, "KONSOLE_DBUS_SESSION": "/Sessions/4",
+               "MSYS2_ENV_CONV_EXCL": "KONSOLE_DBUS_SESSION"}     # or Git Bash rewrites it as a path
+        # A POSIX shell runs it; without one here, split it the way one would
+        run = ["sh", "-c", command] if shutil.which("sh") else __import__("shlex").split(command)
+        subprocess.run(run, input=json.dumps({"cwd": str(self.where), **data}, ensure_ascii=False).encode(), env=env,
+                       check=True)
+        return self.state()
+
+    def state(self):
+        return json.loads((self.dir / "state" / "AAA-1.json").read_text())
+
+    def test_a_lanes_life(self):
+        self.assertEqual(self.fire("SessionStart", source="startup")["state"], "working")
+        state = self.fire("Stop", last_assistant_message="Which colour → blue?")
+        self.assertEqual((state["state"], state["session"]), ("attention", "/Sessions/4"))
+        self.assertEqual(self.fire("SessionStart", source="compact")["state"], "attention")
+        self.fire("Notification", message="Claude is waiting for your input")
+        self.assertEqual(self.state()["event"], "stop")
+        self.assertEqual(self.fire("Notification", message="Claude needs your permission")["event"], "notify")
+        with mock.patch.dict(os.environ, self.hooks["env"]):
+            self.assertEqual(lanes.done(), 0)
+        self.assertEqual(self.state()["state"], "done")
+        self.assertEqual(self.fire("Stop", last_assistant_message="Landed.")["state"], "done")
+        git("-C", str(self.where), "switch", "-q", "-c", "AAA-2")
+        self.assertEqual(self.fire("Stop", last_assistant_message="Next?")["state"], "attention")
+        log = (self.dir / "attention.log").read_text(encoding="utf-8").splitlines()
+        self.assertEqual([line[6:] for line in log], [
+            "AAA-1 waiting for you: Which colour → blue?", "AAA-1 needs permission: Claude needs your permission",
+            "AAA-1 free: Landed.", "AAA-1 waiting for you: Next?"])
+
+    def test_done_outside_a_lane_does_nothing(self):
+        os.environ.pop("LANE_DIR", None)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(lanes.done(), 0)
+
+
+class Watching(Case):
+    def setUp(self):
+        super().setUp()
+        self.tabs = mock.Mock()
+        self.tabs.shell.return_value = "10"
+        self.tabs.formats.return_value = ["%w", "%n"]
+        self.commands = {}
+        self.patch(mock.patch.object(lane_watch, "process_table",
+                                     lambda: ({"10": ["11"], "11": list(self.commands)}, self.commands)))
+        self.patch(mock.patch.object(lane_watch, "claude_under", return_value=["11"]))
+        self.patch(mock.patch.object(lane_watch, "branch_of", return_value="AAA-9"))
+        self.watch = lane_watch.Watch(self.tmp, self.tabs, re.compile("run_tests"))
+        self.transcript = self.tmp / "t.jsonl"
+        self.transcript.write_text("")
+
+    def record(self, state, event="stop", lane="AAA-1", **more):
+        (self.tmp / "state" / f"{lane}.json").write_text(json.dumps(
+            {"session": "/Sessions/4", "transcript": str(self.transcript), "offset": 0, "state": state, "event": event,
+             **more}))
+
+    def colour(self):
+        self.tabs.colour.reset_mock()
+        self.watch.step()
+        names = {v: k for k, v in lane_watch.COLOURS.items()}
+        return [names[c.args[1]] for c in self.tabs.colour.call_args_list]
+
+    def answer(self, content, **more):
+        self.transcript.write_text(json.dumps({"type": "user", "message": {"content": content}, **more}) + "\n")
+
+    def test_colours_follow_the_state_and_change_only_when_it_does(self):
+        self.record("working", "start")
+        self.assertEqual(self.colour(), ["working"])
+        self.record("attention")
+        self.assertEqual(self.colour(), ["attention"])
+        self.assertEqual(self.colour(), [])
+        self.answer([{"type": "tool_result"}])
+        self.assertEqual(self.colour(), [])
+        self.answer("go on")
+        self.assertEqual(self.colour(), ["working"])
+
+    def test_a_tool_result_answers_a_permission_prompt(self):
+        self.record("attention", "notify")
+        self.assertEqual(self.colour(), ["attention"])
+        self.answer([{"type": "tool_result"}])
+        self.assertEqual(self.colour(), ["working"])
+
+    def test_waiting_on_its_own_shell_is_blue_but_a_permission_prompt_stays_red(self):
+        self.commands["12"] = "bash shell-snapshots/x"
+        self.record("attention")
+        self.assertEqual(self.colour(), ["shell"])
+        self.record("attention", "notify")
+        self.assertEqual(self.colour(), ["attention"])
+
+    def test_a_test_run_shows_its_progress_and_then_puts_the_tab_back(self):
+        self.commands["12"] = "python run_tests.py"
+        self.record("working", "start")
+        (self.tmp / "progress").mkdir()
+        (self.tmp / "progress" / "AAA-1.json").write_text(json.dumps({"done": 5, "total": 20, "run": 1, "runs": 2}))
+        self.assertEqual(self.colour(), ["shell"])
+        self.tabs.progress.assert_called_with("10", 25)
+        self.tabs.set_formats.assert_called_once_with("/Sessions/4", ["AAA-9 · 1/2 · 25%"] * 2)
+        del self.commands["12"]
+        self.assertEqual(self.colour(), ["working"])
+        self.tabs.progress.assert_called_with("10", None)
+        self.tabs.set_formats.assert_called_with("/Sessions/4", ["%w", "%n"])
+        self.assertFalse((self.tmp / "progress" / "AAA-1.label.json").exists())
+
+    def test_a_lane_cleaned_up_mid_run_gets_its_bar_and_label_removed(self):
+        self.test_a_test_run_shows_its_progress_and_then_puts_the_tab_back()
+        self.commands["12"] = "run_tests"
+        self.watch.step()
+        (self.tmp / "state" / "AAA-1.json").unlink()
+        self.watch.step()
+        self.assertEqual((self.watch.bars, self.watch.labels), ({}, {}))
+
+    def test_a_closed_tab_is_reported_once(self):
+        self.record("done", landed=True, landed_branch="AAA-1")
+        self.record("attention", lane="AAA-2")
+        self.assertEqual(lane_watch.newly_closed(self.tmp, {"/Sessions/4"}), [])
+        self.assertEqual(lane_watch.newly_closed(self.tmp, None), [])
+        self.assertEqual(lane_watch.newly_closed(self.tmp, set()), ["finished AAA-1 AAA-1", "unfinished AAA-2"])
+        self.assertEqual(lane_watch.newly_closed(self.tmp, set()), [])
+
+    def test_a_terminal_that_cannot_be_watched_says_so(self):
+        for found in (None, terminals.WindowsTerminal()):
+            with mock.patch.object(terminals, "detect", return_value=found), self.assertRaisesRegex(Problem, "watched"):
+                lane_watch.terminal()
+
+    @unittest.skipUnless(Path("/proc/self/stat").exists(), "needs Linux's /proc")
+    def test_the_real_process_table(self):
+        mock.patch.stopall()
+        child = subprocess.Popen(["sleep", "30"])
+        self.addCleanup(child.wait)
+        self.addCleanup(child.kill)
+        children, commands = lane_watch.process_table()
+        self.assertIn(str(child.pid), children[str(os.getpid())])
+        self.assertEqual(commands[str(child.pid)], "sleep 30")
+
+
+class TestProgress(Case):
+    def test_a_runner_reports_only_inside_a_lane(self):
+        code = ("import sys, pathlib; sys.path.insert(0, sys.argv[1])\n"
+                "from test_progress import Progress\n"
+                "with Progress(total=4, runs=2) as p:\n"
+                "    p.start_run(2); p.step(3); p.write(force=True)\n"
+                "    print(p.path and p.path.read_text())\n")
+        run = [sys.executable, "-c", code, str(ROOT / "templates" / "repo")]
+        env = {k: v for k, v in os.environ.items() if k not in ("LANE_DIR", "LANE_NAME")}
+        self.assertEqual(subprocess.run(run, env=env, capture_output=True, text=True).stdout.strip(), "None")
+        out = subprocess.run(run, env={**env, "LANE_DIR": str(self.tmp), "LANE_NAME": "AAA-1"}, capture_output=True,
+                             text=True).stdout
+        self.assertLess({"done": 3, "total": 4, "run": 2, "runs": 2}.items(), json.loads(out).items())
+        self.assertEqual(list((self.tmp / "progress").iterdir()), [])
+
+
 class Archiving(Case):
     @staticmethod
     def issue(name, state, parent=None, children=(), archived=None):
@@ -298,7 +566,7 @@ class Setup(Case):
         self.run_command("init", cwd=path)
         self.assertEqual(mine.read_text(), "mine")
         self.assertIn("Setting up New", (mine.parent / "SETUP.md").read_text())
-        self.assertNotIn("{{", "".join(p.read_text() for p in mine.parent.iterdir()))
+        self.assertNotRegex("".join(p.read_text(encoding="utf-8") for p in mine.parent.iterdir()), r"{{(REPO|VERSION)}}")
 
     def test_doctor_lists_what_is_missing_and_then_nothing(self):
         path = self.repo("One", "AAA", localSettings={"test-repo": {"type": "repository"}})
@@ -330,7 +598,7 @@ class Setup(Case):
 class Shipped(unittest.TestCase):
     def test_nothing_shared_names_a_repository_or_a_machine(self):
         for file in [*(ROOT / "skills").rglob("*.md"), *(ROOT / "templates").rglob("*")]:
-            if file.is_file():
+            if file.is_file() and file.suffix != ".pyc":
                 found = re.search(r"/home/|C:\\|\bRZ[EG]\b|RZGit|sync-workflow", file.read_text(encoding="utf-8"))
                 self.assertIsNone(found, f"{file}: {found}")
 

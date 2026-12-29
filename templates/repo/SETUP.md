@@ -4,7 +4,7 @@ For a person, or for Claude (`/rze:setup` follows this file).
 
 ## The shared workflow
 
-1. Install [Claude Code](https://code.claude.com/docs), Git and Python 3.9 or later.
+1. Install [Claude Code](https://code.claude.com/docs), Git and Python 3.10 or later.
 2. In a terminal: `claude plugin install rze --marketplace b1nary0/rze-workflow`
 3. In this repository, start `claude` and run `/rze:setup`. It checks what's missing and asks for your own settings.
 

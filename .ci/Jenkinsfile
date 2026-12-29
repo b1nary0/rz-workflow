@@ -1,0 +1,30 @@
+// The tests on Windows and Linux (Fedora in WSL). The job reads this file from the commit it builds ("Pipeline script
+// from SCM", script path .ci/Jenkinsfile), names the repository and the branches, and this file polls them every minute.
+// Same agent as RZE, so a build waits while RZE's runs. Nothing is installed: the tests need only Git and Python 3.10.
+
+pipeline {
+    agent { label 'rze' }
+    options {
+        disableConcurrentBuilds()
+        timestamps()
+        timeout(time: 15, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '50'))
+    }
+    triggers { pollSCM('* * * * *') }
+    environment { WSL_UTF8 = '1' }
+    stages {
+        stage('Windows') {
+            steps {
+                // Linux still runs when this fails
+                catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+                    bat label: 'tests', script: '@python -m unittest discover -v -s tests -t .'
+                }
+            }
+        }
+        stage('Linux') {
+            steps {
+                bat label: 'tests', script: '@wsl.exe -d FedoraLinux-45 -u builder --cd "%WORKSPACE%" -- python3 -m unittest discover -v -s tests -t .'
+            }
+        }
+    }
+}

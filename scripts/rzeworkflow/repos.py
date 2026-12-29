@@ -62,7 +62,7 @@ def in_folder(root: Path) -> list[Repo]:
 
 def find_root(start: Path) -> Path:
     main = main_checkout(start)
-    if main and (main / CONFIG).is_file():
+    if main and in_folder(main.parent):     # also from a neighbour that doesn't use the workflow
         return main.parent
     if in_folder(start):
         return start

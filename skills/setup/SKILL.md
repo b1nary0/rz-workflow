@@ -23,10 +23,12 @@ Repository: `$ARGUMENTS` (none: the one you're in). Run `rze-workflow` with the 
      it) and ask before `rze-workflow shell install`.
 4. **The repository's own steps:** read `.claude/workflow/SETUP.md` from "This repository" on, and go through it with the
    user. Skip what's already done. Ask before installing anything.
-5. **Check again,** and report in a few lines what's ready and what's still missing.
+5. **Their own rules for lanes,** if they want any (short replies, say): one bullet per rule in
+   `~/.config/rze-workflow/rules.md`. Every lane they start carries them. Offer it; it's optional.
+6. **Check again,** and report in a few lines what's ready and what's still missing.
 
 ## A repository that doesn't use the workflow yet
 
 `rze-workflow init`, run inside it, adds starter files to `.claude/workflow/` and never overwrites one. Then fill them in
-with the user: `config.json` first, then `linear.md`, `verify.md`, `audit.md`, `repo.md` and `SETUP.md`. Add the "Workflow"
+with the user: `config.json` first, then `linear.md`, `verify.md`, `audit.md`, `repo.md`, `lane.md` and `SETUP.md`. Add the "Workflow"
 lines from `SETUP.md`'s last section to its `CLAUDE.md`. Commit nothing until the user says so.

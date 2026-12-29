@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rzeworkflow import PLUGIN_ROOT, Problem, archive, coordinate, doctor, plugin_version, repos, settings, shell  # noqa: E402
+from rzeworkflow import PLUGIN_ROOT, Problem, archive, coordinate, doctor, lane_watch, lanes, plugin_version, repos, settings, shell  # noqa: E402
 
 
 def init(start: Path) -> int:
@@ -15,7 +15,7 @@ def init(start: Path) -> int:
     if main is None:
         raise Problem("run init inside the repository to set up")
     template = PLUGIN_ROOT / "templates" / "repo"
-    for source in sorted(p for p in template.rglob("*") if p.is_file()):
+    for source in sorted(p for p in template.iterdir() if p.is_file()):     # not __pycache__
         target = main / ".claude" / "workflow" / source.relative_to(template)
         if target.exists():
             print(f"kept     {target.relative_to(main).as_posix()}")
@@ -25,6 +25,27 @@ def init(start: Path) -> int:
         settings.write_text(target, text)
         print(f"created  {target.relative_to(main).as_posix()}")
     return 0
+
+
+def lane(args, start: Path) -> int:
+    if args.action == "done":
+        return lanes.done()
+    if args.dir is None:
+        raise Problem("say where the lanes folder is: --dir <scratchpad>/lanes")
+    folder = args.dir.resolve()
+    if args.action in ("run", "clean") and len(args.names) != 1:
+        raise Problem(f"lane {args.action} takes one lane")
+    if args.action == "run":
+        return lanes.run(folder, args.names[0], args.title[0] if args.title else args.names[0])
+    if args.action == "closed":
+        return lane_watch.closed(folder)
+    repo = repos.find(args.repo, start)
+    if args.action == "watch":
+        return lane_watch.watch(repo, folder)
+    if args.action == "clean":
+        return lanes.clean(repo, folder, args.names[0])
+    return lanes.start(repo, folder, args.names, args.small, args.title, args.others, args.depends, args.notes,
+                       args.dry_run)
 
 
 def show(title: Path, keys, values) -> int:
@@ -58,6 +79,16 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("action", nargs="*", metavar="show | get <key> | set <key> <value>")
     p = add("shell", "the claude --coordinate command")
     p.add_argument("action", choices=("install", "remove"))
+    p = add("lane", "start, watch and clean up lanes (the lanes skill)", repo=True)
+    p.add_argument("action", choices=("start", "run", "done", "watch", "closed", "clean"))
+    p.add_argument("names", nargs="*", metavar="issue", help="the issue; with start --small, several, in order")
+    p.add_argument("--dir", type=Path, help="the lanes folder: <scratchpad>/lanes")
+    p.add_argument("--small", action="store_true", help="start: the small-items lane")
+    p.add_argument("--title", action="append", default=[], help="start: the issue's title, one per issue")
+    p.add_argument("--others", default="", help="start: the other lanes, one line each: ID, title, what it touches")
+    p.add_argument("--depends", default="", help="start: which issue must land first, and what may be built before it")
+    p.add_argument("--notes", default="", help="start: anything else this lane should know")
+    p.add_argument("--dry-run", action="store_true", help="start: only print the prompt")
     add("init", "add starter workflow files to the repository you're in; never overwrites")
     return top
 
@@ -70,6 +101,8 @@ def run(arguments) -> int:
         return coordinate.main(args.name, args.roles, start, args.dry_run)
     if args.command == "archive":
         return archive.main(repos.find(args.repo, start), args.dry_run)
+    if args.command == "lane":
+        return lane(args, start)
     if args.command == "init":
         return init(start)
     if args.command == "shell":

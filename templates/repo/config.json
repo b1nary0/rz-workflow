@@ -5,5 +5,9 @@
     "team": "",
     "archiveSweep": false
   },
+  "lanes": {
+    "default": true,
+    "testRuns": ""
+  },
   "localSettings": {}
 }
