@@ -16,7 +16,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import workflow  # noqa: E402
-from rzworkflow import Problem, archive, context, coordinate, doctor, lane_watch, lanes, repos, settings, shell, statusline, terminals  # noqa: E402
+from rzworkflow import Problem, archive, context, coordinate, doctor, lane_watch, lanes, repos, settings, statusline, terminals  # noqa: E402
 
 
 def git(*args):
@@ -210,10 +210,6 @@ class Coordinators(Case):
         self.detect.return_value = None
         code, out = self.run_command("coordinate", "AAA")
         self.assertEqual((code, out.count("/rz:project-context AAA")), (1, 2))
-
-    def test_here_refuses_inside_claude(self):
-        with mock.patch.dict(os.environ, {"CLAUDECODE": "1"}), self.assertRaisesRegex(Problem, "from a shell"):
-            self.run_command("coordinate", "AAA", "here")
 
     def test_a_new_tab_does_not_inherit_this_session(self):
         with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "x", "KEEP": "y"}):
@@ -548,68 +544,6 @@ class Archiving(Case):
             gql.assert_not_called()
 
 
-class Shell(Case):
-    def use(self, kind, path):
-        self.patch(mock.patch.object(shell, "profile", return_value=(kind, path)))
-        return path
-
-    def test_installing_twice_then_removing_leaves_the_profile_as_it_was(self):
-        for before in (b"# mine\r\nSet-Location C:\\\r\n", b"# mine\n", b""):
-            path = self.use("powershell", self.tmp / "profile.ps1")
-            path.write_bytes(before)
-            shell.install()
-            once = path.read_bytes()
-            self.assertTrue(shell.installed())
-            if before:
-                self.assertEqual(b"\r\n" in once, b"\r\n" in before)
-            shell.install()
-            self.assertEqual(path.read_bytes(), once)
-            shell.remove()
-            self.assertEqual(path.read_bytes(), before)
-
-    def test_refuses_a_profile_with_its_own_claude(self):
-        for line in ("function claude {\n}\n", "claude() { :; }\n", "alias claude='x'\n"):
-            path = self.use("bash", self.tmp / "rc")
-            path.write_text(line)
-            with self.assertRaisesRegex(Problem, "already defines"):
-                shell.install()
-            self.assertEqual(path.read_text(), line)
-
-    def fake(self):
-        """A claude and a launcher that print their arguments."""
-        folder = self.tmp / "it's here"
-        folder.mkdir()
-        show = folder / "show.py"
-        show.write_text("import sys; print(sys.argv[1], sys.argv[2:])")
-        (folder / "claude").write_text(f"#!/bin/sh\nexec '{Path(sys.executable).as_posix()}' \"$(dirname \"$0\")/show.py\" claude \"$@\"\n")
-        (folder / "claude").chmod(0o755)
-        (folder / "claude.cmd").write_text(f'@"{sys.executable}" "%~dp0show.py" claude %*\n')
-        launch = folder / "launch.py"
-        launch.write_text("import sys; print('launch', sys.argv[1:])")
-        self.patch(mock.patch.object(shell, "launcher", return_value=launch))
-        return folder, {**os.environ, "PATH": f"{folder}{os.pathsep}{os.environ['PATH']}"}
-
-    @unittest.skipUnless(shutil.which("pwsh"), "needs PowerShell 7")
-    def test_the_powershell_function(self):
-        folder, env = self.fake()
-        script = self.tmp / "t.ps1"
-        script.write_text(shell.block("powershell") + "claude --coordinate RZG\nclaude mcp add x -- npx -y foo\n"
-                          "claude -p 'two words' -- z\nclaude\n", encoding="utf-8")
-        out = subprocess.run(["pwsh", "-NoProfile", "-File", str(script)], env=env, capture_output=True, text=True)
-        self.assertEqual(out.stdout.splitlines(), [
-            "launch ['RZG']", "claude ['mcp', 'add', 'x', '--', 'npx', '-y', 'foo']",
-            "claude ['-p', 'two words', '--', 'z']", "claude []"], out.stderr)
-
-    @unittest.skipIf(os.name == "nt", "a POSIX shell's own system")
-    def test_the_posix_function(self):
-        folder, env = self.fake()
-        script = shell.block("bash") + "claude --coordinate RZG\nclaude mcp add x -- 'two words'\n"
-        for name in filter(shutil.which, ("bash", "zsh")):
-            out = subprocess.run([name, "-c", script], env=env, capture_output=True, text=True)
-            self.assertEqual(out.stdout.splitlines(),
-                             ["launch ['RZG']", "claude ['mcp', 'add', 'x', '--', 'two words']"], out.stderr)
-
-
 class StatusLine(Case):
     def show(self, **data):
         result = subprocess.run([sys.executable, str(statusline.SOURCE)], input=json.dumps(data).encode(),
@@ -733,7 +667,6 @@ class Setup(Case):
 
     def test_doctor_lists_what_is_missing_and_then_nothing(self):
         path = self.repo("One", "AAA", localSettings={"test-repo": {"type": "repository"}})
-        self.patch(mock.patch.object(shell, "profile", side_effect=Problem("not here")))
         self.patch(mock.patch.object(doctor.shutil, "which", return_value="/bin/x"))
         self.patch(mock.patch.object(terminals, "detect", return_value=None))
         self.patch(mock.patch.object(settings, "linear_key_file", return_value=self.tmp / "key"))
@@ -758,11 +691,6 @@ class Setup(Case):
     def test_the_verify_skill_and_doctor_name_the_same_stages(self):
         skill = (ROOT / "skills" / "verify" / "SKILL.md").read_text(encoding="utf-8")
         self.assertEqual(tuple(re.findall(r"^## (\d\. .+)$", skill, flags=re.M)), doctor.STAGES)
-
-    def test_the_shell_command_is_optional(self):
-        with mock.patch.object(shell, "installed", return_value=False):
-            checks = {what: good for good, what, _ in doctor.machine(self.root)}
-        self.assertIsNone(checks["claude --coordinate"])
 
     def test_doctor_reports_a_plugin_too_old_for_the_repository(self):
         path = self.repo("One", "AAA", workflowVersion="99.0.0")

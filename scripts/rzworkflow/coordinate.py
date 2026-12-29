@@ -9,7 +9,6 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 import time
 from pathlib import Path
 
@@ -97,29 +96,6 @@ def open_roles(repo, root: Path, roles: list[str], dry_run: bool) -> bool:
     return good
 
 
-def here(repo, root: Path, dry_run: bool) -> int:
-    """Open the Task Coordinator, and become the Lane Coordinator in this terminal."""
-    if not dry_run:
-        if os.environ.get("CLAUDECODE"):
-            raise Problem("'here' starts Claude in this terminal, so run it from a shell, not from a Claude session")
-        if not (sys.stdin.isatty() and sys.stdout.isatty()):
-            raise Problem("'here' starts Claude in this terminal, so it has to be run in one")
-    good = open_roles(repo, root, ["task"], dry_run)
-    if ROLES["lane"] in running():
-        print(f"already running: {ROLES['lane']}, so nothing starts here")
-        return 0 if good else 1
-    line = command("lane", repo.team)
-    if dry_run:
-        print(f"would run here, in {root}:\n  {terminals.command_line(line)}")
-        return 0
-    if not good:
-        input(f"Press Enter to start the {ROLES['lane']} here. ")    # Claude's screen would hide the message
-    if os.name == "nt":     # exec on Windows gives the prompt back while the program still runs
-        return subprocess.call(line, cwd=root)
-    os.chdir(root)
-    os.execv(line[0], line)
-
-
 def main(name: str, roles: list[str], start: Path, dry_run: bool) -> int:
     root = repos.find_root(start)
     if name == "list":
@@ -127,9 +103,7 @@ def main(name: str, roles: list[str], start: Path, dry_run: bool) -> int:
             print(f"{repo.team} ({repo.name}): {repo.path}")
         return 0
     repo = repos.find(name, start)
-    if roles == ["here"]:
-        return here(repo, root, dry_run)
     roles = list(dict.fromkeys(roles or ROLES))
     if any(role not in ROLES for role in roles):
-        raise Problem(f"a role is {' or '.join(ROLES)}, or 'here' on its own")
+        raise Problem(f"a role is {' or '.join(ROLES)}")
     return 0 if open_roles(repo, root, roles, dry_run) else 1

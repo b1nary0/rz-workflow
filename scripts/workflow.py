@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rzworkflow import PLUGIN_ROOT, Problem, archive, commands, context, coordinate, doctor, landing, lane_watch, lanes, plugin_version, repos, settings, shell, statusline, version  # noqa: E402
+from rzworkflow import PLUGIN_ROOT, Problem, archive, commands, context, coordinate, doctor, landing, lane_watch, lanes, plugin_version, repos, settings, statusline, version  # noqa: E402
 
 
 def init(start: Path) -> int:
@@ -77,7 +77,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("name", nargs="?", default="run", help="the command that opened it (default: run)")
     p = add("coordinate", "open the coordinators for a repository")
     p.add_argument("name", metavar="repo", help="a folder name or Linear team, or 'list'")
-    p.add_argument("roles", nargs="*", metavar="role", help="lane, task (default: both), or 'here' for this terminal")
+    p.add_argument("roles", nargs="*", metavar="role", help="lane, task (default: both)")
     p.add_argument("--dry-run", action="store_true", help="print the commands instead of running them")
     p = add("context", "the repository this Claude session works on, for a status line")
     p.add_argument("action", choices=("set", "show", "clear"))
@@ -88,8 +88,6 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("action", nargs="*", metavar="show | set <key> <value>")
     p = add("local", "this machine's settings for one repository", repo=True)
     p.add_argument("action", nargs="*", metavar="show | get <key> | set <key> <value>")
-    p = add("shell", "the claude --coordinate command")
-    p.add_argument("action", choices=("install", "remove"))
     p = add("statusline", "RZ's status line for Claude Code, instead of your own")
     p.add_argument("action", choices=("install", "remove"))
     p.add_argument("--replace", action="store_true", help="install: replace a status line you already have")
@@ -143,10 +141,6 @@ def run(arguments) -> int:
         return lane(args, start)
     if args.command == "init":
         return init(start)
-    if args.command == "shell":
-        path = shell.install() if args.action == "install" else shell.remove()
-        print(f"{'installed in' if args.action == 'install' else 'removed from'} {path}. Open a new terminal to use the change.")
-        return 0
     if args.command == "statusline":
         path = statusline.install(args.replace) if args.action == "install" else statusline.remove()
         print(f"{'installed in' if args.action == 'install' else 'removed from'} {path}")

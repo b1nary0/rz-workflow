@@ -19,8 +19,6 @@ Repository: `$ARGUMENTS` (none: the one you're in). Run `rz-workflow` with the B
    - Linear API key: the user makes it and saves it in the file themselves. Never ask for it in the chat, and never print
      it.
    - `approve-archive`: explain that `yes` lets Claude archive closed issues for the whole team without asking each time.
-   - `claude --coordinate` (a `note`, since it's optional): offer it. It adds a function to their shell profile, so show which file (`doctor` or the refusal names
-     it) and ask before `rz-workflow shell install`.
 4. **Status line:** always ask this, as a prompt with two options, unless `doctor` says it's already RZ's:
    - *RZ's status line*, which looks like
      `ABC | Opus | high | main | ctx 123.4k/1M (12%) | session 34%, resets 14:30`: the repository set with

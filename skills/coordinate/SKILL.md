@@ -23,8 +23,7 @@ Run `rz-workflow` with the Bash tool:
 4. **Report** in a few lines which opened, and for which repository. To move a running coordinator to another repository,
    the user runs `/rz:project-context <repo>` in its tab.
 
-From the user's own shell, `claude --coordinate <repo>` opens the Task Coordinator and becomes the Lane Coordinator in
-that terminal. If they don't have that command, `rz-workflow shell install` adds it (ask first: it edits their profile).
+From the user's own shell, in any terminal, `claude "/rz:coordinate <repo>"` starts a session that does this.
 
 Windows Terminal gives the last opened tab the focus; Konsole keeps it where it was.
 

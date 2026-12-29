@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 import shutil
 
-from . import PLUGIN_ROOT, Problem, commands, lanes, plugin_version, repos, settings, shell, statusline, terminals, version, version_tuple
+from . import PLUGIN_ROOT, Problem, commands, lanes, plugin_version, repos, settings, statusline, terminals, version, version_tuple
 
 
 STAGES = ("1. Build", "2. Tests", "3. Compare with base", "4. Real launch", "5. Mutation checks", "6. Other platforms",
@@ -27,12 +27,6 @@ def machine(start):
         yield bool(root), "root", root or f"not set; {repos.find_root(start)} looks right: rz-workflow me set root <folder>"
     except Problem as problem:
         yield False, "root", str(problem)
-
-    try:
-        done = shell.installed()
-        yield done or None, "claude --coordinate", "installed" if done else "optional: rz-workflow shell install"
-    except Problem as problem:
-        yield None, "claude --coordinate", str(problem)
 
     try:
         good, detail = statusline.state()

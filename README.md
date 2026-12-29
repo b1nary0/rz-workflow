@@ -152,7 +152,8 @@ Tabs open in Windows Terminal, or in Konsole with its "Enable the security sensi
 Anywhere else, the commands are printed for you to run. Lanes' tab colours, progress bars and closed-tab cleanup are
 Konsole only so far. To add one, write a class in `scripts/rzworkflow/terminals.py`.
 
-`claude --coordinate <repo>` works in bash, zsh and PowerShell 7, after `rz-workflow shell install`.
+To open the coordinators from a shell, run `claude "/rz:coordinate <repo>"`. It's the same in every shell, and needs no
+setup. The session it starts in stays an ordinary one.
 
 ## Status line
 
