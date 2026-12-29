@@ -6,6 +6,7 @@ scripts/statusline.py in ~/.config/rz-workflow, because the plugin's own folder 
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import sys
 from pathlib import Path
@@ -33,7 +34,12 @@ def command() -> str:
     if os.name == "nt":
         # Claude Code runs this in Git Bash, or in PowerShell without it. Git Bash drops backslashes.
         words = [word.replace("\\", "/") for word in words]
-        return " ".join(f'"{word}"' if " " in word else word for word in words)
+        python, copy = (bool(re.search(r"[^\w:/.~-]", word)) for word in words)     # which need quotes
+        if python:
+            # PowerShell takes a line that starts with a quoted path as text. This form runs in both, but starts slower.
+            quoted = " ".join("'" + word.replace("'", "''") + "'" for word in words)
+            return f'powershell -NoProfile -Command "& {quoted}"'
+        return f'{words[0]} "{words[1]}"' if copy else " ".join(words)
     return shlex.join(words)
 
 
@@ -42,7 +48,10 @@ def read(path: Path) -> str:
 
 
 def is_ours(line) -> bool:
-    return script().as_posix() in str((line or {}).get("command", "")).replace("\\", "/")
+    command_line = str((line or {}).get("command", "")).replace("\\", "/")
+    path = script().as_posix()
+    # As it is, or with a ' in it escaped by command(): for PowerShell, or for a POSIX shell.
+    return any(form in command_line for form in (path, path.replace("'", "''"), shlex.quote(path)))
 
 
 def state() -> tuple[bool | None, str]:

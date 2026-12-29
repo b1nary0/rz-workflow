@@ -84,7 +84,7 @@ Konsole only so far. To add one, write a class in `scripts/rzworkflow/terminals.
 | `rz-workflow statusline remove` | Puts your old one back, or none if you had none |
 
 The settings run a copy in `~/.config/rz-workflow`, since the plugin's folder changes with each version. It needs only
-Python and Git. Checked on Linux only so far.
+Python and Git. On Windows it runs in Git Bash, or in PowerShell without it.
 
 ## Working on the plugin
 

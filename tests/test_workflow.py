@@ -681,16 +681,43 @@ class StatusLine(Case):
         statusline.install(False)
         self.assertTrue(statusline.state()[0])
 
-    def test_the_installed_command_runs(self):
-        with mock.patch.dict(os.environ, {"RZ_WORKFLOW_HOME": str(self.tmp / "my home")}):
+    def shells(self):
+        """The ones Claude Code may run the command in, as the start of a command line."""
+        if os.name != "nt":
+            return [[path, "-c"] for path in [shutil.which("bash")] if path]
+        # Not the bash on PATH, which can be WSL's. Git's own is in the folder above its mingw64/libexec/git-core.
+        core = subprocess.run(["git", "--exec-path"], capture_output=True, text=True, check=True).stdout.strip()
+        bash = Path(core).parents[2] / "bin" / "bash.exe"
+        found = [[str(bash), "-c"]] if bash.exists() else []
+        return found + [[path, "-NoProfile", "-Command"] for path in map(shutil.which, ("pwsh", "powershell")) if path]
+
+    def check_the_installed_command_runs(self, home):
+        shells = self.shells()
+        if not shells:
+            self.skipTest("no shell")
+        with mock.patch.dict(os.environ, {"RZ_WORKFLOW_HOME": str(self.tmp / home)}):
             statusline.install(False)
+            self.assertEqual(statusline.state(), (True, "RZ's"))
             command = self.settings()["statusLine"]["command"]
-            shell_path = shutil.which("bash")
-            if not shell_path:
-                self.skipTest("no bash")
-            result = subprocess.run([shell_path, "-c", command], input=b'{"model": {"display_name": "Opus"}}',
-                                    capture_output=True)
-        self.assertIn(b"Opus", result.stdout, result.stderr)
+            for words in shells:
+                with self.subTest(shell=words[0], command=command):
+                    result = subprocess.run([*words, command], input='{"model": {"display_name": "Op\u00fcs"}}'.encode(),
+                                            capture_output=True)
+                    self.assertIn("Op\u00fcs".encode(), result.stdout, result.stderr)
+            statusline.remove()
+
+    def test_the_installed_command_runs(self):
+        for home in ("home", "my home"):
+            self.check_the_installed_command_runs(home)
+
+    def test_it_runs_when_the_path_to_python_needs_quotes(self):
+        for name in ("my python", "o'python"):
+            folder = self.tmp / name
+            subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(folder)], check=True)
+            python = folder / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+            with mock.patch.object(sys, "executable", str(python)):
+                for home in ("home", "my home", "o'home"):
+                    self.check_the_installed_command_runs(home)
 
 
 class Setup(Case):
