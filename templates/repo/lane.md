@@ -13,7 +13,7 @@ TODO: one sentence on what this repository is.
 
 ## Setting up the worktree
 
-TODO: what a new worktree needs before it builds, and how tests are run.
+`rz-workflow setup`, then `rz-workflow test` for every test run. TODO: anything else a new worktree needs.
 
 ## Commit
 

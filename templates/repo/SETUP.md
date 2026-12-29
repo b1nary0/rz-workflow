@@ -10,11 +10,11 @@ For a person, or for Claude (`/rz:setup` follows this file).
 
 ## This repository
 
-TODO: the steps to go from a fresh clone to a passing build and test run, for each platform.
+TODO: what to install by hand, for each platform. Then `rz-workflow setup`, once `commands` in `config.json` names it.
 
 ## Checking it works
 
-TODO: one command, and what it prints when all is well.
+`rz-workflow test`. TODO: what it prints when all is well.
 
 ## In CLAUDE.md
 

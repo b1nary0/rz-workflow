@@ -14,7 +14,8 @@ Repository: `$ARGUMENTS`
    prints and ask.
 2. Read `<folder>/CLAUDE.md` and `<folder>/.claude/workflow/config.json`, and `repo.md` beside it if there is one. Follow
    them for the rest of the session.
-3. Note the names and descriptions in `<folder>/.claude/skills/*/SKILL.md`. When one applies, read that file and follow
+3. If `<folder>/.claude/skills` exists (not every repository has one: check first, so a miss isn't shown as an error),
+   note the names and descriptions in its `*/SKILL.md`. When one applies, read that file and follow
    it, with paths relative to `<folder>`. It comes before a shared skill of the same name.
 4. Run `git -C <folder> status -sb`.
 

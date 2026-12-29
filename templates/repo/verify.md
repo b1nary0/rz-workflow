@@ -1,15 +1,15 @@
 # Verify: {{REPO}}
 
 Read by the `verify` skill, which holds the general rules and the order of the stages. For each stage, give the exact
-command, or `none` and why.
+command, or `none` and why. The commands themselves are in `config.json`, under `commands`.
 
 ## 1. Build
 
-TODO
+`rz-workflow build`
 
 ## 2. Tests
 
-TODO
+`rz-workflow test`
 
 ## 3. Compare with base
 
@@ -17,7 +17,7 @@ TODO
 
 ## 4. Real launch
 
-TODO
+`rz-workflow run`
 
 ## 5. Mutation checks
 

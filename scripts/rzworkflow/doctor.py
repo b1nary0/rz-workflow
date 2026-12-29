@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import shutil
 
-from . import Problem, lanes, plugin_version, repos, settings, shell, statusline, terminals, version_tuple
+from . import Problem, commands, lanes, plugin_version, repos, settings, shell, statusline, terminals, version_tuple
 
 
 def machine(start):
@@ -36,7 +36,8 @@ def machine(start):
         yield False, "status line", str(problem)
 
 
-def repository(repo):
+def repository(repo, worktree=None):
+    """worktree: where commands run from, if it isn't the main checkout"""
     need, have = repo.config.get("workflowVersion", "0"), plugin_version()
     enough = version_tuple(need) <= version_tuple(have)
     yield enough, "workflow version", f"{have}" + ("" if enough else f", but {repo.name} needs {need}: update the plugin")
@@ -50,6 +51,8 @@ def repository(repo):
             yield True, "lane.md", "lanes can start"
         except Problem as problem:
             yield False, "lane.md", str(problem)
+
+    yield from commands.checks(worktree or repo)
 
     if repo.config["linear"].get("archiveSweep"):
         key, approved = settings.linear_key_file(), settings.load().get("approve-archive")
@@ -68,7 +71,7 @@ def main(name, start) -> int:
     sections = [("This machine", machine(start))]
     try:
         repo = repos.find(name, start)
-        sections.append((f"{repo.name} (Linear team {repo.team})", repository(repo)))
+        sections.append((f"{repo.name} (Linear team {repo.team})", repository(repo, commands.here(name, start)[0])))
     except Problem as problem:
         if name:
             raise

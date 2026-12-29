@@ -27,6 +27,7 @@ status line, run `/rz:setup` afterwards: it refreshes the copy your settings use
 | `/rz:local-settings` | Values that belong to a machine or a person |
 | `/rz:linear`, `/rz:work-graph` | Tracking and planning work in Linear |
 | `/rz:lanes` | Working several issues at once, each in its own worktree, tab and session |
+| `/rz:run` | Setting up, building, testing and running a repository by the commands it names |
 | `/rz:verify`, `/rz:audit` | Checking a change |
 
 The skills call `rz-workflow`, which is on Claude's Bash path while the plugin is enabled. `rz-workflow --help` lists
@@ -52,10 +53,46 @@ its commands.
 | `linear.archiveSweep` | Whether closed issues are archived (each person still approves it for themselves) |
 | `lanes.default` | Whether issues are worked in lanes unless the user says otherwise |
 | `lanes.testRuns` | A regular expression that matches the command line of a test run, for the progress bar on a lane's tab |
+| `commands` | How to set up, build, test and run the repository (below) |
 | `localSettings` | Values each machine sets: `{"test-repo": {"type": "repository", "about": "..."}}`. Types: `text`, `folder`, `repository` (a Git repository other than this one) |
 
 **No file in a repository names a path on someone's machine.** If a value differs between machines, make it a
 `localSettings` key.
+
+## Named commands
+
+A repository names its own commands, so that everyone runs them the same way, on Windows and on Linux:
+
+```json
+"commands": {
+  "setup": ["tools/dev.py", "setup"],
+  "build": {"none": "Python: nothing to compile."},
+  "test": ["tools/run_tests.py"],
+  "run": {
+    "command": ["tools/app.py", "open"],
+    "exclusive": true,
+    "running": ["tools/app.py", "running"],
+    "stop": ["tools/app.py", "close"],
+    "skill": "drive-the-app"
+  }
+}
+```
+
+`rz-workflow setup`, `build`, `test` and `run` start them from the top of the worktree you're in, and pass on any
+arguments. `rz-workflow do <name>` starts any other name, and `rz-workflow do` lists them.
+
+- **One list serves both platforms.** It's a list of arguments, never a shell line, and a `.py` file runs with the Python
+  that runs `rz-workflow`. Put what differs inside that script. Only if that's impossible, make `command` an object with
+  a list for `windows` and one for `linux`.
+- **`none`** says why there's nothing to do, and succeeds.
+- **`exclusive`** makes worktrees take turns on one machine. A second one is refused, and told which worktree has it.
+- **`running`** is for a command that returns while its app stays open. It exits 0 and prints one line that names the
+  session, always the same for that session (its process ID, say), or prints nothing to stderr and exits 1 when the app
+  is closed.
+- **`stop`** closes the app. `rz-workflow stop` only uses it for a session that the same worktree started.
+- **`skill`** names the repository's own skill for driving the app once it's open.
+
+`rz-workflow doctor` checks that each command can start, and notes one that covers a single platform.
 
 ## The lane prompt
 
@@ -87,6 +124,9 @@ The settings run a copy in `~/.config/rz-workflow`, since the plugin's folder ch
 Python and Git. On Windows it runs in Git Bash, or in PowerShell without it.
 
 ## Working on the plugin
+
+Everything here serves a Windows setup and a Linux setup. Choose the solution that protects best against differences
+between them, and write separate code for one only when there's no other way.
 
 ```
 python -m unittest discover -s tests -t .

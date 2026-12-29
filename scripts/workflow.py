@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rzworkflow import PLUGIN_ROOT, Problem, archive, context, coordinate, doctor, lane_watch, lanes, plugin_version, repos, settings, shell, statusline  # noqa: E402
+from rzworkflow import PLUGIN_ROOT, Problem, archive, commands, context, coordinate, doctor, lane_watch, lanes, plugin_version, repos, settings, shell, statusline  # noqa: E402
 
 
 def init(start: Path) -> int:
@@ -58,15 +58,20 @@ def show(title: Path, keys, values) -> int:
 def parser() -> argparse.ArgumentParser:
     top = argparse.ArgumentParser(prog="rz-workflow", description="The shared RZ workflow's commands.")
     top.add_argument("--version", action="version", version=plugin_version())
-    commands = top.add_subparsers(dest="command", required=True, metavar="command")
+    subparsers = top.add_subparsers(dest="command", required=True, metavar="command")
 
     def add(name, text, repo=False):
-        p = commands.add_parser(name, help=text, description=text)
+        p = subparsers.add_parser(name, help=text, description=text)
         if repo:
             p.add_argument("--repo", help="a folder name or Linear team (default: the repository you're in)")
         return p
 
     add("doctor", "show what's set up and what isn't", repo=True)
+    for name in commands.STANDARD:
+        add(name, f"the repository's own {name} command; what follows goes to it", repo=True)
+    add("do", "another command the repository names; without a name, list them", repo=True).add_argument("name", nargs="?")
+    p = add("stop", "close an app that a repository's command left open", repo=True)
+    p.add_argument("name", nargs="?", default="run", help="the command that opened it (default: run)")
     p = add("coordinate", "open the coordinators for a repository")
     p.add_argument("name", metavar="repo", help="a folder name or Linear team, or 'list'")
     p.add_argument("roles", nargs="*", metavar="role", help="lane, task (default: both), or 'here' for this terminal")
@@ -99,8 +104,27 @@ def parser() -> argparse.ArgumentParser:
     return top
 
 
+def split(arguments) -> tuple:
+    """(what's ours, what goes to the repository's command untouched, its own options included)."""
+    if not arguments or arguments[0] not in (*commands.STANDARD, "do"):
+        return arguments, []
+    ours = 1
+    if arguments[ours:ours + 1] == ["--repo"]:
+        ours += 2
+    if arguments[0] == "do" or arguments[ours:ours + 1] in (["-h"], ["--help"]):
+        ours += 1
+    return arguments[:ours], arguments[ours:]
+
+
 def run(arguments) -> int:
-    args, start = parser().parse_args(arguments), Path.cwd()
+    ours, extra = split(arguments)
+    args, start = parser().parse_args(ours), Path.cwd()
+    if args.command in commands.STANDARD:
+        return commands.main(args.command, args.repo, extra, start)
+    if args.command == "do":
+        return commands.main(args.name, args.repo, extra, start) if args.name else commands.show(args.repo, start)
+    if args.command == "stop":
+        return commands.stop(args.name, args.repo, start)
     if args.command == "doctor":
         return doctor.main(args.repo, start)
     if args.command == "coordinate":
