@@ -37,6 +37,9 @@ with Progress(total=6) as progress:
             if sys.platform != "win32":
                 import resource
                 resource.setrlimit(resource.RLIMIT_CORE, (1, 1))     # 1: no crash report on the desktop
+            else:
+                import faulthandler
+                faulthandler._read_null()     # there ctypes turns a bad read into an OSError
             ctypes.string_at(0)
         if n == 2 and what == "eat":
             kept = []
