@@ -9,8 +9,8 @@ import sys
 import time
 import uuid
 
-from .lane_watch import descendants, process_table
 from .limits import Cage
+from .processes import running
 
 
 class Tree(Cage):
@@ -19,7 +19,7 @@ class Tree(Cage):
     def end(self) -> None:
         if self.process.poll() is not None:     # its process ID can be another's by now
             return
-        for pid in [*descendants(process_table()[0], str(self.process.pid)), str(self.process.pid)]:
+        for pid in [*running().under(str(self.process.pid)), str(self.process.pid)]:
             try:
                 os.kill(int(pid), signal.SIGKILL)
             except ProcessLookupError:

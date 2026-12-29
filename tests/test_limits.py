@@ -1,4 +1,5 @@
 """The limits around a test run (scripts/rzworkflow/limits.py), with small runners that hang, crash or fill the memory."""
+import importlib
 import json
 import os
 import subprocess
@@ -136,6 +137,14 @@ class Trees(Limited):
     def test_where_there_is_no_systemd_it_says_so_and_goes_on(self):
         with mock.patch.dict(os.environ, DBUS_SESSION_BUS_ADDRESS="unix:path=/nowhere", XDG_RUNTIME_DIR="/nowhere"):
             self.assertIn("no memory cap", self.check(**STALL, memoryGB=1).stderr)
+
+
+class Cages(unittest.TestCase):
+    def test_each_platforms_cage_loads_on_both(self):
+        """A shared module's change can break the other platform's cage, which nothing here would run."""
+        for name in ("linux_cage", "windows_cage"):
+            with self.subTest(name):
+                self.assertTrue(callable(importlib.import_module(f"rzworkflow.{name}").cage))
 
 
 class Watching(unittest.TestCase):
