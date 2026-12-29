@@ -1,6 +1,6 @@
 {
   "name": "rz",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "The shared RZ workflow: coordinators, Linear conventions, verification, audits and per-repository setup.",
   "author": { "name": "b1nary0" },
   "repository": "https://github.com/b1nary0/rz-workflow"

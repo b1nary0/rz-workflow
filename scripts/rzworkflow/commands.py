@@ -7,6 +7,8 @@ They come from "commands" in .claude/workflow/config.json. Each is one of:
   {"command": {"windows": [...], "linux": [...]}}   only where one list can't serve both
   {"none": "why there's nothing to do"} says so, and succeeds
 
+"limits" in the options ends a test run that hangs or uses too much memory: limits.py.
+
 A list never goes through a shell, since shells differ. A first item that ends in .py runs with the Python that runs
 this, so nobody has to know whether it's python or python3. Commands run from the top of the worktree you're in, with
 that worktree's own config.json, so a branch that changes a command uses its own.
@@ -27,11 +29,11 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import Problem, repos, settings
+from . import Problem, limits, repos, settings
 
 STANDARD = ("setup", "build", "test", "run")
 PLATFORMS = ("windows", "linux")
-OPTIONS = {"command", "none", "exclusive", "running", "stop", "skill"}
+OPTIONS = {"command", "none", "exclusive", "running", "stop", "skill", "limits"}
 
 
 def platform() -> str:
@@ -47,6 +49,7 @@ class Command:
     running: list | None = None
     stop: list | None = None
     skill: str = ""
+    limits: limits.Limits | None = None
 
     def arguments(self) -> list:
         if platform() not in self.lists:
@@ -83,7 +86,8 @@ def parse(name: str, value) -> Command:
     if "stop" in value and "running" not in value:
         raise Problem(f"{where}: 'stop' needs 'running', which says whose session it is")
     return Command(name, lists, exclusive=bool(value.get("exclusive")), running=value.get("running"),
-                   stop=value.get("stop"), skill=value.get("skill", ""))
+                   stop=value.get("stop"), skill=value.get("skill", ""),
+                   limits=limits.parse(where, value["limits"]) if "limits" in value else None)
 
 
 def all_of(config: dict) -> dict:
@@ -115,7 +119,9 @@ def resolve(arguments: list, top: Path) -> list:
     return [program, *rest]
 
 
-def start(arguments: list, top: Path) -> int:
+def start(arguments: list, top: Path, limited: limits.Limits | None = None) -> int:
+    if limited:
+        return limits.run(arguments, top, limited)
     code = subprocess.run(arguments, cwd=top).returncode
     return 128 - code if code < 0 else code     # ended by a signal: as a shell reports it
 
@@ -185,7 +191,7 @@ class Turn:
                               + f" ({session}). Wait for it, and don't stop it.")
             self.write("")
             try:
-                return start(arguments, self.top)
+                return start(arguments, self.top, self.command.limits)
             finally:
                 session = self.session()
                 if session:
@@ -234,7 +240,7 @@ def main(name: str, repo_name: str | None, extra: list, start_folder: Path) -> i
         print(f"{name}: nothing to do. {command.none}")
         return 0
     arguments = resolve(command.arguments(), top) + extra
-    return Turn(repo.team, command, top).run(arguments) if command.exclusive else start(arguments, top)
+    return Turn(repo.team, command, top).run(arguments) if command.exclusive else start(arguments, top, command.limits)
 
 
 def stop(name: str, repo_name: str | None, start_folder: Path) -> int:

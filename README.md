@@ -91,8 +91,24 @@ arguments. `rz-workflow do <name>` starts any other name, and `rz-workflow do` l
   is closed.
 - **`stop`** closes the app. `rz-workflow stop` only uses it for a session that the same worktree started.
 - **`skill`** names the repository's own skill for driving the app once it's open.
+- **`limits`** ends a test run that hangs or uses too much memory (below).
 
 `rz-workflow doctor` checks that each command can start, and notes one that covers a single platform.
+
+### Limits for a test run
+
+```json
+"test": {"command": ["tools/run_tests.py"], "limits": {"stallMinutes": 5, "memoryGB": 6}}
+```
+
+- **`stallMinutes`** stops the run when no test has finished for that long. There's no limit on the total time, so a slow
+  or busy machine never stops a healthy run. The runner has to report its progress through `test_progress.py`: one that
+  doesn't looks as if it hangs.
+- **`memoryGB`** is what the run and everything it starts may use together. Linux uses a systemd scope (systemd 253 or
+  later), Windows a job object. Where there's no cap, the run says so and goes on.
+
+Both are optional. The whole process tree ends, and the last line names the test. The exit code is the same on both
+platforms: 124 stalled, 137 out of memory, 3 crashed. A runner that's started directly has no limits.
 
 ## The lane prompt
 
