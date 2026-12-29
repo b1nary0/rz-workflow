@@ -92,7 +92,8 @@ def main():
             what = "waiting for you: " + text
     else:
         message = data.get("message", "")
-        if "permission" not in message.lower():
+        kind = data.get("notification_type")
+        if kind != "permission_prompt" and (kind or "permission" not in message.lower()):     # no type: go by the words
             return      # idle reminders repeat the stop event
         what = "needs permission: " + message
 

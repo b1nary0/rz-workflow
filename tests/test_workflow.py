@@ -528,6 +528,13 @@ class Hook(Case):
             "AAA-1 waiting for you: Which colour → blue?", "AAA-1 needs permission: Claude needs your permission",
             "AAA-1 free: Landed.", "AAA-1 waiting for you: Next?"])
 
+    def test_the_notifications_type_decides_not_its_words(self):
+        self.fire("Stop", last_assistant_message="Next?")
+        idle = self.fire("Notification", notification_type="idle_prompt", message="Waiting: is there permission to go on?")
+        self.assertEqual(idle["event"], "stop")
+        asked = self.fire("Notification", notification_type="permission_prompt", message="Claude has a question")
+        self.assertEqual(asked["event"], "notify")
+
     def test_a_tab_that_lane_run_named_is_recorded(self):
         with mock.patch.dict(os.environ, {"LANE_TAB": "rz-lane-tab-7"}):
             self.assertEqual(self.fire("SessionStart", source="startup")["session"], "rz-lane-tab-7")

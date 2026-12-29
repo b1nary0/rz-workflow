@@ -21,8 +21,8 @@ Run the archive sweep first, if `config.json` turns it on (`linear.archiveSweep`
 
 ## 1. Gather
 
-1. List every open issue of the team (backlog, todo, in progress, in review), page by page until `hasNextPage` is false.
-2. For each issue, read it with `get_issue` (`includeRelations`), and read its comments with `list_comments`. Note:
+1. List every open issue of the team (backlog, todo, in progress, in review), with `ListIssues` (view `Team`, `facet: "all"`, `includeSubTeams: false`, filter `{"statusType": {"$is": ["triage", "backlog", "unstarted", "started"]}}`), page by page with `skip` until `page.hasMore` is false.
+2. For each issue, read its description, `comments`, `parentIssue`, `subIssues` and `relations` with `RetrieveEntities` (up to 10 issues at a time). Note:
    - its parent and children (an epic is done when its children are)
    - its existing blocked-by and blocks relations
    - whether it's a **placeholder** ("to be discussed", questions only): it starts with a discussion, not a build
@@ -62,7 +62,7 @@ Show:
 - notes: overlaps to rebase carefully, placeholders, likely epic splits, decisions only the user can make (a colour to pick, a hold)
 
 Then **ask before writing anything to Linear**. Once the user agrees:
-- add the blocked-by relations that aren't in Linear yet (`save_issue` with `blockedBy`)
+- add the blocked-by relations that aren't in Linear yet (`UpdateIssue` with `issueRelations: [{"isBlockedBy": "<UUID>"}]`)
 - don't remove existing relations unless the user says so
 - write the graph file (below). It replaces any earlier graph for the team; if one is still `active`, ask first.
 
