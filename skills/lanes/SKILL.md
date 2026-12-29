@@ -57,7 +57,7 @@ A small issue follows the same per-issue workflow, with the lighter verification
 
 ## 1. Plan (wait for the user)
 
-1. Gather the issues the user named (or the team's open issues, if they asked for "the remaining ones"). Read each one with `get_issue` and its comments, including parents and children.
+1. Gather the issues the user named (or the team's open issues, if they asked for "the remaining ones"). Read each one with its comments, parent and children (`RetrieveEntities`; the `linear` skill has the fields).
 2. Check what is already running:
    - `git worktree list`: existing lanes, and other sessions' worktrees (for example `.claude/worktrees/*`). Never touch those.
    - `git status`: the main checkout must be clean, apart from untracked or already-modified files the user keeps there. Name any you find; lanes never stage them.
@@ -124,7 +124,7 @@ How a lane tells the coordinator it needs the user, and how its tab shows that. 
 **What counts as needing the user** (`lane_hook.py`, run by the lane's own hooks):
 - **Start** (SessionStart): a new session (source `startup`) is working. It records the state `working` silently, so the tab turns orange as soon as the lane's Claude session starts, not at its first Stop. A resume, a `/clear` or a compaction keeps the state already recorded: Claude Code also compacts idle sessions, and a resumed one waits for the user, so neither means the lane is working.
 - **Stop**: the lane finished its turn. The event reads `waiting for you: <the end of its last message>` (up to 200 characters).
-- **Notification**: only a **permission prompt** counts (`needs permission: <message>`). Idle reminders are ignored, since they repeat the Stop event.
+- **Notification**: only a **permission prompt** counts (`notification_type` is `permission_prompt`; the event reads `needs permission: <message>`). Idle reminders are ignored, since they repeat the Stop event.
 - **Done**: the lane runs `rz-workflow lane done` as its last landing step, once its commit is on the base and its issue is Done and archived (the lane prompt says so). It records the state `done` silently and marks the lane **landed**. From then on every Stop keeps it `done` and reports `free: <the end of its last message>`, even after the user has asked it for more: a landed lane isn't waiting on the user. It stays landed until the lane switches to another issue's branch (the small-items lane starting its next issue). The branch is read from the session's own folder at the first Stop after the done command.
 - Each event (apart from the silent Start and Done) appends one line to `<dir>/attention.log` (`HH:MM <lane> <what>`); each records `<dir>/state/<lane>.json`: the lane's tab (`KONSOLE_DBUS_SESSION` in Konsole, `LANE_TAB` in Windows Terminal), its transcript, the transcript's size at that moment, the state (`attention` or `done`), and the event.
 - **An answer** is a `user` record in the transcript that carries the user's words. Tool results are stored as `user` records too and don't count after a Stop (`lane_state.py`), nor does a compaction's summary (`isCompactSummary`), which is also a `user` record. A message from another session (a meta record whose `origin.kind` is `peer`, e.g. the coordinator's next issue) does count: it wakes the lane. While a permission prompt or a question waits (the state came from Notification), its tool result is the answer and does count.
