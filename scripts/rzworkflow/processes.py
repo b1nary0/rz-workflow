@@ -1,11 +1,12 @@
 """The processes on this machine, for the lane watch: who started whom, their names and their command lines.
 
-Only reading the list is written twice, in linux_processes.py and windows_processes.py. Process IDs are strings.
+Only reading the list is written twice, in platforms/. Process IDs are strings.
 """
 from __future__ import annotations
 
-import os
 from typing import NamedTuple
+
+from . import platforms
 
 
 class Processes(NamedTuple):
@@ -41,12 +42,8 @@ class Processes(NamedTuple):
 
 
 def running() -> Processes:
-    if os.name == "nt":
-        from .windows_processes import listed
-    else:
-        from .linux_processes import listed
     found = Processes({}, {}, {})
-    for pid, parent, name, command in listed():
+    for pid, parent, name, command in platforms.part("processes").listed():
         found.children.setdefault(parent, []).append(pid)
         found.names[pid], found.commands[pid] = name, command
     return found

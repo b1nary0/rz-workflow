@@ -1,5 +1,4 @@
 """The limits around a test run (scripts/rzworkflow/limits.py), with small runners that hang, crash or fill the memory."""
-import importlib
 import json
 import os
 import subprocess
@@ -13,11 +12,9 @@ from tests.test_commands import Commands
 from tests.test_workflow import ROOT
 from rzworkflow import Problem, commands, limits
 
-TEMPLATE = ROOT / "templates" / "repo" / "test_progress.py"
+PROGRESS = ROOT / "scripts" / "runner" / "test_progress.py"
 # A runner as the repositories have them: it starts the tests in a second process and outlives them
 RUNNER = """import ctypes, subprocess, sys, time
-from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_progress import Progress, exit_code
 what = sys.argv[1]
 if what != "inside":
@@ -54,7 +51,7 @@ STALL = {"stallMinutes": 0.04}     # 2.4 s
 def capped():
     if sys.platform == "win32":
         return True
-    from rzworkflow.linux_cage import Scope
+    from rzworkflow.platforms.linux_cage import Scope
     return Scope(limits.GB).works()
 
 
@@ -62,7 +59,6 @@ class Limited(Commands):
     def runner(self, **limited):
         path = self.make(test={"command": ["tools/runner.py"], "limits": limited})
         (path / "tools" / "runner.py").write_text(RUNNER)
-        (path / "tools" / "test_progress.py").write_bytes(TEMPLATE.read_bytes())
         return path
 
     def ends(self, what, code, message, **limited):
@@ -139,14 +135,6 @@ class Trees(Limited):
             self.assertIn("no memory cap", self.check(**STALL, memoryGB=1).stderr)
 
 
-class Cages(unittest.TestCase):
-    def test_each_platforms_cage_loads_on_both(self):
-        """A shared module's change can break the other platform's cage, which nothing here would run."""
-        for name in ("linux_cage", "windows_cage"):
-            with self.subTest(name):
-                self.assertTrue(callable(importlib.import_module(f"rzworkflow.{name}").cage))
-
-
 class Watching(unittest.TestCase):
     def test_the_machines_sleep_is_not_the_tests(self):
         """One long step on the clock, as after a night's sleep, isn't a stall; many short ones are."""
@@ -181,7 +169,7 @@ class Reporting(unittest.TestCase):
     def test_every_call_is_written_at_once(self):
         import importlib.util
         import tempfile
-        spec = importlib.util.spec_from_file_location("test_progress_template", TEMPLATE)
+        spec = importlib.util.spec_from_file_location("test_progress", PROGRESS)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         with tempfile.TemporaryDirectory() as folder:

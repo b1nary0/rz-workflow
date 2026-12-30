@@ -1,11 +1,11 @@
 """A test run's progress, for the lane watch (lanes skill, "Test runs") and for the limits of `rz-workflow test`.
 
-The shared workflow's starter file. A repository's test runner (lanes.testRuns in config.json) imports this and reports as it
-goes. The watch shows it as the lane tab's progress bar and its "<ID> · <run>/<runs> · <percent>%" label. The limits
-stop a run when no test has finished for too long, and name the test. Run on its own outside a lane, it does nothing, so
-a runner works anywhere.
+A repository's test runner (lanes.testRuns in config.json) imports this and reports as it goes. `rz-workflow test` puts
+this folder on the runner's PYTHONPATH, so the repository needs no copy. A runner that goes on in another Python has to
+pass that PYTHONPATH on. The watch shows the progress as the lane tab's progress bar and its "<ID> · <run>/<runs> ·
+<percent>%" label. The limits stop a run when no test has finished for too long, and name the test. Without a lane or
+limits it does nothing.
 
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
     from test_progress import Progress, exit_code
 
     with Progress(total=tests_per_run * runs, runs=runs) as progress:

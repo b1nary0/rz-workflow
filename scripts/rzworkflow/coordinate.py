@@ -15,7 +15,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import PLUGIN_ROOT, Problem, repos, terminals
+from . import PLUGIN_ROOT, Problem, platforms, repos, terminals
 
 ROLES = {"lane": "Lane Coordinator", "task": "Task Coordinator"}
 START_SECONDS = 45
@@ -56,13 +56,7 @@ def clean_environment() -> dict:
     Variables the user set for themselves stay. On Windows those are the ones in the registry; elsewhere a new tab's
     shell reads the user's profile again.
     """
-    own = set()
-    if os.name == "nt":
-        import winreg
-        for hive, key in ((winreg.HKEY_CURRENT_USER, "Environment"),
-                          (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
-            with winreg.OpenKey(hive, key) as opened:
-                own |= {winreg.EnumValue(opened, i)[0].upper() for i in range(winreg.QueryInfoKey(opened)[1])}
+    own = platforms.part("system").own_variables()
     drop = SET_BY_CLAUDE if os.environ.get("CLAUDECODE") else set()
     return {k: v for k, v in os.environ.items()
             if k.upper() in own or not (k.upper().startswith("CLAUDE") or k.upper() in drop)}

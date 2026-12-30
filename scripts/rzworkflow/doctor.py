@@ -78,20 +78,22 @@ def repository(repo, worktree=None):
 
 
 def version_and_copies(repo):
-    copies = [(PLUGIN_ROOT / "templates" / "repo" / "test_progress.py", ".claude/workflow/test_progress.py", False)]
+    old = ".claude/workflow/test_progress.py"
+    if (repo.path / old).is_file():
+        yield None, old, "not needed any more: rz-workflow supplies it to the test runner. Delete this copy"
+    copies = []
     try:
         found = version.load(repo.path)
         if found:
             yield True, "version", f"{version.to_string(found.read())}, in {found.file}"
             copy = repo.config["version"].get("copy")
-            copies += [(PLUGIN_ROOT / "scripts" / "rzworkflow" / "version.py", copy, True)] if copy else []
+            copies += [(PLUGIN_ROOT / "scripts" / "rzworkflow" / "version.py", copy)] if copy else []
     except (version.VersionError, OSError) as error:
         yield False, "version", str(error)
-    for ours, name, needed in copies:
+    for ours, name in copies:
         theirs = repo.path / name
         if not theirs.is_file():
-            if needed:
-                yield False, name, f"missing: copy {ours}"
+            yield False, name, f"missing: copy {ours}"
         elif theirs.read_text(encoding="utf-8") != ours.read_text(encoding="utf-8"):    # as text: line ends may differ
             yield False, name, f"differs from the plugin's. Copy {ours}, or update the plugin if the copy is newer"
 

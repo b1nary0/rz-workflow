@@ -8,7 +8,6 @@ and attention.log, closed-reported and a copy of lane_hook.py, shared by all of 
 """
 from __future__ import annotations
 
-import json
 import os
 import re
 import shlex
@@ -17,7 +16,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import PLUGIN_ROOT, Problem, coordinate, settings, terminals
+from . import PLUGIN_ROOT, Problem, coordinate, platforms, settings, terminals
 
 SMALL = "small"
 LANE_MD = Path(".claude", "workflow", "lane.md")
@@ -180,13 +179,7 @@ def run(folder: Path, lane: str, name: str) -> int:
     claude = coordinate.claude()
     dev = ["--plugin-dir", os.environ["RZ_WORKFLOW_DEV"]] if os.environ.get("RZ_WORKFLOW_DEV") else []
     command = [claude, *dev, "--name", name, "--settings", str(folder / f"settings-{lane}.json"), text]
-    if os.name == "nt":
-        from . import windows_tab
-        with windows_tab.drawn(name) as tab:
-            # Claude's own titles would replace the ones drawn here
-            env = {**os.environ, "LANE_TAB": tab, "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1"} if tab else None
-            return subprocess.call(command, env=env)
-    os.execv(claude, command)
+    return platforms.part("system").become_claude(command, name)
 
 
 def done() -> int:

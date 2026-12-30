@@ -1,4 +1,5 @@
 """Tests on scratch folders and repositories. They never touch the user's settings, profile, Claude or Linear."""
+import ast
 import contextlib
 import io
 import json
@@ -17,7 +18,10 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import workflow  # noqa: E402
-from rzworkflow import Problem, archive, context, coordinate, coordinator_hook, doctor, lane_watch, lanes, processes, repos, settings, statusline, terminals  # noqa: E402
+from rzworkflow import Problem, archive, context, coordinate, coordinator_hook, doctor, lane_watch, lanes, platforms, processes, repos, settings, statusline, terminals  # noqa: E402
+from rzworkflow.platforms import linux_system, linux_terminal  # noqa: E402
+
+WINDOWS = unittest.skipUnless(os.name == "nt", "Windows Terminal")
 
 
 def git(*args):
@@ -312,42 +316,51 @@ class CoordinatorHook(Case):
 
 
 class Terminals(Case):
+    @property
+    def windows(self):
+        from rzworkflow.platforms import windows_terminal
+        return windows_terminal
+
+    @WINDOWS
     def test_windows_terminal_escapes_its_separator(self):
-        arguments = terminals.WindowsTerminal.arguments("T", Path("a;b"), ["run", "x;y"])
+        arguments = self.windows.WindowsTerminal.arguments("T", Path("a;b"), ["run", "x;y"])
         self.assertIn("a\\;b", arguments)
         self.assertEqual(arguments[-1], "x\\;y")
 
+    @WINDOWS
     def test_windows_terminal_lets_only_a_lanes_title_change(self):
         for changes in (False, True):
-            arguments = terminals.WindowsTerminal.arguments("T", Path("a"), ["run"], changes)
+            arguments = self.windows.WindowsTerminal.arguments("T", Path("a"), ["run"], changes)
             self.assertEqual("--suppressApplicationTitle" in arguments, not changes)
 
+    @WINDOWS
     def test_windows_terminal_notes_the_tab_before_it_opens_one(self):
         steps, keeper = [], mock.Mock()
         keeper.stdout.readline.side_effect = lambda: steps.append("noted")
         keeper.wait.side_effect = lambda timeout=None: steps.append("selected again") if timeout else None
         for code in (0, 1):
             steps.clear()
-            with mock.patch.object(terminals.shutil, "which", side_effect=lambda name: name), \
-                    mock.patch.object(terminals.subprocess, "Popen", return_value=keeper), \
-                    mock.patch.object(terminals.subprocess, "run") as run:
+            with mock.patch.object(self.windows.shutil, "which", side_effect=lambda name: name), \
+                    mock.patch.object(self.windows.subprocess, "Popen", return_value=keeper), \
+                    mock.patch.object(self.windows.subprocess, "run") as run:
                 run.side_effect = lambda *a, **k: steps.append("opened") or mock.Mock(returncode=code)
                 if code:
-                    self.assertRaises(Problem, terminals.WindowsTerminal().open, "T", Path("a"), ["run"], {})
+                    self.assertRaises(Problem, self.windows.WindowsTerminal().open, "T", Path("a"), ["run"], {})
                 else:
-                    terminals.WindowsTerminal().open("T", Path("a"), ["run"], {})
+                    self.windows.WindowsTerminal().open("T", Path("a"), ["run"], {})
             self.assertEqual(steps, ["noted", "opened"] + ([] if code else ["selected again"]))
             keeper.kill.assert_called()
 
+    @WINDOWS
     def test_windows_terminal_opens_the_tab_even_if_it_cannot_keep_the_focus(self):
         keeper = mock.Mock()
         keeper.stdout.readline.return_value = b""
         keeper.wait.side_effect = [subprocess.TimeoutExpired("powershell", 10), 1]
         for powershell in ("powershell", None):
-            with mock.patch.object(terminals.shutil, "which", side_effect={"wt": "wt", "powershell": powershell}.get), \
-                    mock.patch.object(terminals.subprocess, "Popen", return_value=keeper), \
-                    mock.patch.object(terminals.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
-                terminals.WindowsTerminal().open("T", Path("a"), ["run"], {})
+            with mock.patch.object(self.windows.shutil, "which", side_effect={"wt": "wt", "powershell": powershell}.get), \
+                    mock.patch.object(self.windows.subprocess, "Popen", return_value=keeper), \
+                    mock.patch.object(self.windows.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
+                self.windows.WindowsTerminal().open("T", Path("a"), ["run"], {})
             run.assert_called_once()
 
     def test_the_print_setting_wins(self):
@@ -356,10 +369,10 @@ class Terminals(Case):
 
     def test_konsole_sends_the_command_again_only_when_nothing_started(self):
         for started, sent in (([True], 1), ([False] * 10 + [True], 2)):
-            konsole = terminals.Konsole()
+            konsole = linux_terminal.Konsole()
             with mock.patch.object(konsole, "call", return_value="7") as call, \
                     mock.patch.object(konsole, "running", side_effect=started), \
-                    mock.patch.object(terminals.time, "sleep"), \
+                    mock.patch.object(linux_terminal.time, "sleep"), \
                     mock.patch.dict(os.environ, {"KONSOLE_DBUS_WINDOW": "/Windows/1"}):
                 konsole.open("Lane", Path("/r"), ["claude", "two words"], {})
             runs = [c.args for c in call.call_args_list if "runCommand" in c.args]
@@ -429,20 +442,25 @@ class Lanes(Case):
         title, folder, command, _ = self.terminal.open.call_args.args
         self.assertEqual((title, folder), ("AAA-1", self.wt))
         with mock.patch.object(coordinate, "claude", return_value="claude"), \
-                mock.patch.object(lanes.subprocess, "call") as call, mock.patch.object(lanes.os, "execv") as execv:
+                mock.patch.object(platforms.part("system"), "become_claude", return_value=0) as become:
             workflow.run(command[2:])
-        ran = (call.call_args.args[0] if os.name == "nt" else execv.call_args.args[1])
+        ran = become.call_args.args[0]
         self.assertEqual(ran[1:3], ["--name", "AAA-1"])
         self.assertIn("You are lane AAA-1", ran[-1])
 
-    @unittest.skipUnless(os.name == "nt", "Windows Terminal")
+    def test_on_linux_claude_takes_the_tabs_process(self):
+        with mock.patch.object(linux_system.os, "execv") as execv:
+            linux_system.become_claude(["/bin/claude", "--name", "AAA-1"], "AAA-1")
+        execv.assert_called_once_with("/bin/claude", ["/bin/claude", "--name", "AAA-1"])
+
+    @WINDOWS
     def test_in_windows_terminal_the_session_knows_its_tab_and_leaves_the_title_alone(self):
-        from rzworkflow import windows_tab
+        from rzworkflow.platforms import windows_system, windows_tab
         self.lane("start", "AAA-1")
         for tab in ("rz-lane-tab-7", None):
             with mock.patch.object(coordinate, "claude", return_value="claude"), \
                     mock.patch.object(windows_tab, "drawn", return_value=contextlib.nullcontext(tab)), \
-                    mock.patch.object(lanes.subprocess, "call", return_value=0) as call:
+                    mock.patch.object(windows_system.subprocess, "call", return_value=0) as call:
                 lanes.run(self.dir, "AAA-1", "AAA-1")
             env = call.call_args.kwargs["env"]
             if tab:
@@ -656,11 +674,11 @@ class RunningProcesses(Case):
         self.assertEqual(found.nearest("0", "claude"), [])
 
 
-@unittest.skipUnless(os.name == "nt", "Windows Terminal")
+@WINDOWS
 class WindowsTab(Case):
     def setUp(self):
         super().setUp()
-        from rzworkflow import windows_tab
+        from rzworkflow.platforms import windows_tab
         self.module = windows_tab
 
     def test_only_a_colour_a_percentage_and_a_title_reach_the_tab(self):
@@ -678,7 +696,7 @@ class WindowsTab(Case):
         listener = self.module.Listener(self.module.PIPES + tab, "AF_PIPE")
         self.patch(mock.patch.object(self.module, "draw", lambda _, text: (drawn.append(text), arrived.release())))
         threading.Thread(target=self.module.serve, args=(listener, None, "AAA-1"), daemon=True).start()
-        terminal = terminals.WindowsTerminal()
+        terminal = platforms.part("terminal").WindowsTerminal()
         self.assertIn(tab, terminal.sessions())
         self.assertEqual(terminal.shell(tab), number)
         self.module.change(tab, colour="red; or worse")
@@ -707,7 +725,7 @@ class TestProgress(Case):
                 "with Progress(total=4, runs=2) as p:\n"
                 "    p.start_run(2); p.step(3); p.write(force=True)\n"
                 "    print(p.path and p.path.read_text())\n")
-        run = [sys.executable, "-c", code, str(ROOT / "templates" / "repo")]
+        run = [sys.executable, "-c", code, str(ROOT / "scripts" / "runner")]
         env = {k: v for k, v in os.environ.items() if k not in ("LANE_DIR", "LANE_NAME")}
         self.assertEqual(subprocess.run(run, env=env, capture_output=True, text=True).stdout.strip(), "None")
         out = subprocess.run(run, env={**env, "LANE_DIR": str(self.tmp), "LANE_NAME": "AAA-1"}, capture_output=True,
@@ -895,6 +913,42 @@ class Setup(Case):
         path = self.repo("One", "AAA", workflowVersion="99.0.0")
         checks = {what: good for good, what, _ in doctor.repository(repos.load(path))}
         self.assertFalse(checks["workflow version"])
+
+
+class Platforms(unittest.TestCase):
+    """Both platforms' files, read rather than run: neither system can run the other's."""
+    FOLDER = Path(platforms.__file__).parent
+
+    def names(self, tree):
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+                yield node.name
+            elif isinstance(node, ast.Assign):
+                yield from (target.id for target in node.targets if isinstance(target, ast.Name))
+
+    def test_every_part_is_there_for_both(self):
+        for part, needed in platforms.PARTS.items():
+            for name in platforms.NAMES:
+                with self.subTest(part=part, platform=name):
+                    tree = ast.parse((self.FOLDER / f"{name}_{part}.py").read_text(encoding="utf-8"))
+                    self.assertLessEqual(set(needed), set(self.names(tree)))
+
+    def test_what_they_import_from_the_plugin_exists(self):
+        """A change to a shared module can break the other platform's file, which nothing here would run."""
+        for file in self.FOLDER.glob("*.py"):
+            for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+                if not isinstance(node, ast.ImportFrom) or not node.level:
+                    continue
+                folder = self.FOLDER if node.level == 1 else self.FOLDER.parent
+                source = folder / (f"{node.module}.py" if node.module else "__init__.py")
+                there = set(self.names(ast.parse(source.read_text(encoding="utf-8"))))
+                for alias in node.names:
+                    with self.subTest(file=file.name, imports=alias.name):
+                        self.assertTrue(alias.name in there or (not node.module and (folder / f"{alias.name}.py").exists()))
+
+    def test_nothing_else_asks_which_platform_it_is(self):
+        for file in (ROOT / "scripts" / "rzworkflow").glob("*.py"):
+            self.assertNotRegex(file.read_text(encoding="utf-8"), r"sys\.platform|os\.name|import (winreg|msvcrt)", file.name)
 
 
 class Shipped(unittest.TestCase):

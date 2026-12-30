@@ -5,11 +5,11 @@ In config.json, on a command (both are optional):
   "limits": {"stallMinutes": 5, "memoryGB": 6}
 
 stallMinutes: the run is stopped when no test has finished for this long. There's no limit on the total time, so a slow
-or busy machine never stops a healthy run. The runner has to report its progress (test_progress.py, one of the starter
-files): one that doesn't looks as if it hangs.
+or busy machine never stops a healthy run. The runner has to report its progress (scripts/runner/test_progress.py,
+which it can import): one that doesn't looks as if it hangs.
 
 memoryGB: what the run and everything it starts may use together. Windows and Linux have nothing in common for this, so
-it's the one part written twice: a systemd scope (linux_cage.py) and a job object (windows_cage.py). Never RLIMIT_AS:
+it's written twice, in platforms/: a systemd scope (linux_cage.py) and a job object (windows_cage.py). Never RLIMIT_AS:
 each thread reserves address space, so Qt couldn't start threads and the run would hang. Where there's no cap, the run
 says so and goes on.
 
@@ -19,15 +19,14 @@ same on both platforms: 124 stalled, 137 out of memory, 3 crashed. Any other exi
 from __future__ import annotations
 
 import json
-import os
 import subprocess
-import sys
 import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import Problem
+from . import Problem, platforms
+from .platforms.cage import Cage
 
 STALLED, OUT_OF_MEMORY, CRASHED = 124, 137, 3
 PROGRESS = "RZ_TEST_PROGRESS"   # the file test_progress.py reports to
@@ -51,39 +50,6 @@ def parse(where: str, value) -> Limits:
     return Limits(**{names[name]: number for name, number in value.items()})
 
 
-class Cage:
-    """Starts the command, and can end everything it started. This is all that a platform adds: linux_cage.py and
-    windows_cage.py each have one, and nothing outside them asks which platform it is."""
-
-    def start(self, arguments: list, **options) -> subprocess.Popen:
-        self.process = subprocess.Popen(arguments, **options)
-        return self.process
-
-    def end(self) -> None:
-        """Ends the whole process tree, if the run is still going."""
-        raise NotImplementedError
-
-    def full(self) -> bool:
-        """Whether it went over its memory. Asked while it runs, and once more after it has ended."""
-        return False
-
-    def crash(self, code: int) -> str:
-        """What ended a process that didn't end by itself, or nothing. test_progress.py's exit_code passes it on."""
-        raise NotImplementedError
-
-    def close(self) -> None:
-        """Ends what the run left behind, as far as the platform can tell."""
-
-
-def cage_for(memory_gb: float) -> Cage:
-    """0: no memory cap."""
-    if sys.platform == "win32":
-        from .windows_cage import cage
-    else:
-        from .linux_cage import cage
-    return cage(int(memory_gb * GB))
-
-
 def read(file: Path) -> dict:
     try:
         found = json.loads(file.read_text(encoding="utf-8"))
@@ -103,11 +69,11 @@ def at(progress: dict) -> str:
     return place + (f" ({progress['done']} of {progress['total']} finished)" if progress.get("total") else "")
 
 
-def run(arguments: list, top: Path, limits: Limits) -> int:
-    cage = cage_for(limits.memory_gb)
+def run(arguments: list, top: Path, limits: Limits, env: dict) -> int:
+    cage = platforms.part("cage").cage(int(limits.memory_gb * GB))       # 0: no memory cap
     with tempfile.TemporaryDirectory(prefix="rz-test-run-", ignore_cleanup_errors=True) as folder:
         file = Path(folder, "progress.json")
-        process = cage.start(arguments, cwd=top, env={**os.environ, PROGRESS: str(file)})
+        process = cage.start(arguments, cwd=top, env={**env, PROGRESS: str(file)})
         try:
             stalled, progress = watch(process, cage, file, limits.stall_minutes * 60)
             full = cage.full()

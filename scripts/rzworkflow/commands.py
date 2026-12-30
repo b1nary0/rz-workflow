@@ -7,7 +7,8 @@ They come from "commands" in .claude/workflow/config.json. Each is one of:
   {"command": {"windows": [...], "linux": [...]}}   only where one list can't serve both
   {"none": "why there's nothing to do"} says so, and succeeds
 
-"limits" in the options ends a test run that hangs or uses too much memory: limits.py.
+"limits" in the options ends a test run that hangs or uses too much memory: limits.py. "test", and any command with limits,
+can import test_progress.py to report how far it is (scripts/runner/).
 
 A list never goes through a shell, since shells differ. A first item that ends in .py runs with the Python that runs
 this, so nobody has to know whether it's python or python3. Commands run from the top of the worktree you're in, with
@@ -22,6 +23,7 @@ An exclusive command takes turns: one at a time on this machine, whichever workt
 from __future__ import annotations
 
 import contextlib
+import os
 import shutil
 import sqlite3
 import subprocess
@@ -29,15 +31,11 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import Problem, limits, repos, settings
+from . import PLUGIN_ROOT, Problem, limits, platforms, repos, settings
 
 STANDARD = ("setup", "build", "test", "run")
-PLATFORMS = ("windows", "linux")
+RUNNER = PLUGIN_ROOT / "scripts" / "runner"      # what a test runner can import: test_progress.py
 OPTIONS = {"command", "none", "exclusive", "running", "stop", "skill", "limits"}
-
-
-def platform() -> str:
-    return "windows" if sys.platform == "win32" else "linux"
 
 
 @dataclass
@@ -52,9 +50,9 @@ class Command:
     limits: limits.Limits | None = None
 
     def arguments(self) -> list:
-        if platform() not in self.lists:
-            raise Problem(f"'{self.name}' has no command for {platform()}, only for {', '.join(self.lists)}")
-        return self.lists[platform()]
+        if platforms.NAME not in self.lists:
+            raise Problem(f"'{self.name}' has no command for {platforms.NAME}, only for {', '.join(self.lists)}")
+        return self.lists[platforms.NAME]
 
 
 def is_list(value) -> bool:
@@ -75,9 +73,9 @@ def parse(name: str, value) -> Command:
         return Command(name, none=value["none"])
 
     command = value["command"]
-    lists = command if isinstance(command, dict) else dict.fromkeys(PLATFORMS, command)
-    if not lists or set(lists) - set(PLATFORMS) or not all(is_list(item) for item in lists.values()):
-        raise Problem(f"{where}: 'command' is a list of arguments, or one for each of {' and '.join(PLATFORMS)}")
+    lists = command if isinstance(command, dict) else dict.fromkeys(platforms.NAMES, command)
+    if not lists or set(lists) - set(platforms.NAMES) or not all(is_list(item) for item in lists.values()):
+        raise Problem(f"{where}: 'command' is a list of arguments, or one for each of {' and '.join(platforms.NAMES)}")
     for option in ("running", "stop"):
         if option in value and not is_list(value[option]):
             raise Problem(f"{where}: '{option}' is a list of arguments")
@@ -119,10 +117,17 @@ def resolve(arguments: list, top: Path) -> list:
     return [program, *rest]
 
 
-def start(arguments: list, top: Path, limited: limits.Limits | None = None) -> int:
-    if limited:
-        return limits.run(arguments, top, limited)
-    code = subprocess.run(arguments, cwd=top).returncode
+def environment(command: Command | None) -> dict:
+    """This one. A test runner can also import what's in RUNNER, whichever Python it goes on with."""
+    if command is None or not (command.name == "test" or command.limits):
+        return {**os.environ}
+    return {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, (str(RUNNER), os.environ.get("PYTHONPATH"))))}
+
+
+def start(arguments: list, top: Path, command: Command | None = None) -> int:
+    if command and command.limits:
+        return limits.run(arguments, top, command.limits, environment(command))
+    code = subprocess.run(arguments, cwd=top, env=environment(command)).returncode
     return 128 - code if code < 0 else code     # ended by a signal: as a shell reports it
 
 
@@ -191,7 +196,7 @@ class Turn:
                               + f" ({session}). Wait for it, and don't stop it.")
             self.write("")
             try:
-                return start(arguments, self.top, self.command.limits)
+                return start(arguments, self.top, self.command)
             finally:
                 session = self.session()
                 if session:
@@ -240,7 +245,7 @@ def main(name: str, repo_name: str | None, extra: list, start_folder: Path) -> i
         print(f"{name}: nothing to do. {command.none}")
         return 0
     arguments = resolve(command.arguments(), top) + extra
-    return Turn(repo.team, command, top).run(arguments) if command.exclusive else start(arguments, top, command.limits)
+    return Turn(repo.team, command, top).run(arguments) if command.exclusive else start(arguments, top, command)
 
 
 def stop(name: str, repo_name: str | None, start_folder: Path) -> int:
@@ -257,7 +262,7 @@ def show(repo_name: str | None, start_folder: Path) -> int:
         if command.none:
             what = f"nothing to do. {command.none}"
         else:
-            what = " ".join(command.lists.get(platform()) or [f"(not for {platform()})"])
+            what = " ".join(command.lists.get(platforms.NAME) or [f"(not for {platforms.NAME})"])
             what += " (one at a time)" if command.exclusive else ""
             what += f"; then follow the repository's skill {command.skill}" if command.skill else ""
         print(f"{name}: {what}")
@@ -287,6 +292,6 @@ def checks(repo):
             yield True, name, " ".join(command.arguments())
         except Problem as problem:
             yield False, name, str(problem)
-        absent = [item for item in PLATFORMS if item not in command.lists]
-        if absent and platform() not in absent:
+        absent = [item for item in platforms.NAMES if item not in command.lists]
+        if absent and platforms.NAME not in absent:
             yield None, name, f"has no command for {', '.join(absent)}"

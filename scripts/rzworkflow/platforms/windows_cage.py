@@ -9,7 +9,7 @@ import ctypes
 import subprocess
 from ctypes import c_int64, c_size_t, c_uint32, c_uint64, c_void_p
 
-from .limits import Cage
+from .cage import Cage
 
 LIMIT_JOB_MEMORY, LIMIT_KILL_ON_JOB_CLOSE = 0x200, 0x2000
 EXTENDED_LIMITS, COMPLETION_PORT = 9, 7     # JOBOBJECTINFOCLASS

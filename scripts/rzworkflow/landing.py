@@ -19,7 +19,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-from . import Problem, commands, repos, settings, version
+from . import Problem, commands, repos, version
 from .lanes import base_of, git
 
 DEFAULT_CHECKS = ("build", "test")

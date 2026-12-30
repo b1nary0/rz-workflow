@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from tests.test_workflow import ROOT, Case, git
-from rzworkflow import Problem, commands, repos
+from rzworkflow import Problem, commands, platforms, repos
 
 ECHO = "import json, os, sys\nprint(json.dumps([os.getcwd(), sys.argv[1:]]))\nsys.exit(int(os.environ.get('CODE', 0)))\n"
 # An app that stays open after the command that opened it: a file beside the repositories, for the whole "machine"
@@ -96,16 +96,16 @@ class Starting(Commands):
                 self.run_command(name, cwd=path)
 
     def test_one_list_serves_both_platforms(self):
-        for system in ("win32", "linux"):
-            with mock.patch.object(commands.sys, "platform", system):
+        for system in platforms.NAMES:
+            with mock.patch.object(platforms, "NAME", system):
                 self.assertEqual(commands.parse("x", ["a.py", "b"]).arguments(), ["a.py", "b"])
 
     def test_a_list_for_each_platform(self):
         both = commands.parse("x", {"command": {"windows": ["w"], "linux": ["l"]}})
         one = commands.parse("x", {"command": {"windows": ["w"]}})
-        with mock.patch.object(commands.sys, "platform", "win32"):
+        with mock.patch.object(platforms, "NAME", "windows"):
             self.assertEqual((both.arguments(), one.arguments()), (["w"], ["w"]))
-        with mock.patch.object(commands.sys, "platform", "linux"):
+        with mock.patch.object(platforms, "NAME", "linux"):
             self.assertEqual(both.arguments(), ["l"])
             with self.assertRaisesRegex(Problem, "no command for linux, only for windows"):
                 one.arguments()
@@ -194,8 +194,8 @@ class Doctor(Commands):
         return [(good, what, detail) for good, what, detail in commands.checks(repos.load(path))]
 
     def test_it_says_what_cannot_start_and_what_covers_one_platform(self):
-        this = commands.platform()
-        other = next(p for p in commands.PLATFORMS if p != this)
+        this = platforms.NAME
+        other = next(p for p in platforms.NAMES if p != this)
         path = self.make(setup=["tools/echo.py"], build={"none": "Python."}, test=["tools/gone.py"],
                          run={"command": {this: ["tools/echo.py"]}, "skill": "drive"}, only={"command": {this: ["git"]}},
                          theirs={"command": {other: ["git"]}})
@@ -235,6 +235,30 @@ class Bash(Commands):
         out = subprocess.run([shell, (ROOT / "bin" / "rz-workflow").as_posix(), "test", "--runs", "1", "*Undo*"], cwd=path,
                              capture_output=True, text=True, encoding="utf-8")
         self.assertEqual((out.returncode, json.loads(out.stdout or "[0,0]")[1]), (0, ["--runs", "1", "*Undo*"]), out.stderr)
+
+    @unittest.skipUnless(os.name == "nt", "for PowerShell and cmd")
+    def test_from_powershell_and_cmd(self):
+        """bin/rz-workflow.cmd, by its name alone: the same options arrive, and so does the exit code."""
+        path = self.make(test=["tools/echo.py"])
+        env = {**os.environ, "PATH": f"{ROOT / 'bin'}{os.pathsep}{os.environ['PATH']}", "CODE": "5"}
+        shells = [[name, "-NoProfile", "-Command", "rz-workflow test --runs 1 '*Undo (a)*'; exit $LASTEXITCODE"]
+                  for name in ("pwsh", "powershell") if shutil.which(name)]
+        for run in [*shells, 'cmd /d /c rz-workflow test --runs 1 "*Undo (a)*"']:
+            with self.subTest(run):
+                out = subprocess.run(run, cwd=path, env=env, capture_output=True, text=True, encoding="utf-8")
+                self.assertEqual((out.returncode, json.loads(out.stdout or "[0,0]")[1]),
+                                 (5, ["--runs", "1", "*Undo (a)*"]), out.stderr)
+
+
+class Runner(Commands):
+    def test_only_a_test_run_can_import_the_progress_helper(self):
+        """It's added to a PYTHONPATH that's there already, and other commands don't get it."""
+        path = self.make(test=["tools/find.py"], build=["tools/find.py"])
+        (path / "tools" / "find.py").write_text(
+            "import importlib.util, os\nprint(bool(importlib.util.find_spec('test_progress')), "
+            "'mine' in os.environ['PYTHONPATH'].split(os.pathsep))\n")
+        for name, found in (("test", "True True"), ("build", "False True")):
+            self.assertEqual(self.real(name, cwd=path, PYTHONPATH="mine").stdout.strip(), found)
 
 
 if __name__ == "__main__":

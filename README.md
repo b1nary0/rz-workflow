@@ -33,14 +33,14 @@ status line, run `/rz:setup` afterwards: it refreshes the copy your settings use
 | `/rz:commit` | Committing, landing and pushing, each only on the user's word |
 
 The skills call `rz-workflow`, which is on Claude's Bash path while the plugin is enabled. `rz-workflow --help` lists
-its commands.
+its commands. It starts from Bash (`bin/rz-workflow`), and from PowerShell or cmd (`bin/rz-workflow.cmd`).
 
 ## Where things live
 
 | Belongs to | Where | What |
 |---|---|---|
 | Everyone | this repository | skills, scripts, starter files |
-| One repository | its `.claude/workflow/` | `config.json`, `repo.md`, `linear.md`, `lane.md`, `verify.md`, `commit.md`, `audit.md`, `SETUP.md`, `test_progress.py` |
+| One repository | its `.claude/workflow/` | `config.json`, `repo.md`, `linear.md`, `lane.md`, `verify.md`, `commit.md`, `audit.md`, `SETUP.md` |
 | One machine and repository | `<folder>.local.json`, beside the main checkout | the repository's `localSettings`, such as a test repository |
 | One person | `~/.config/rz-workflow/settings.json` | the root folder, terminal, Linear key file, archive approval |
 | One person | `~/.config/rz-workflow/rules.md` | rules every lane they start carries, one bullet each (optional) |
@@ -104,13 +104,19 @@ arguments. `rz-workflow do <name>` starts any other name, and `rz-workflow do` l
 ```
 
 - **`stallMinutes`** stops the run when no test has finished for that long. There's no limit on the total time, so a slow
-  or busy machine never stops a healthy run. The runner has to report its progress through `test_progress.py`: one that
-  doesn't looks as if it hangs.
+  or busy machine never stops a healthy run. The runner has to report its progress through `test_progress.py` (below):
+  one that doesn't looks as if it hangs.
 - **`memoryGB`** is what the run and everything it starts may use together. Linux uses a systemd scope (systemd 253 or
   later), Windows a job object. Where there's no cap, the run says so and goes on.
 
 Both are optional. The whole process tree ends, and the last line names the test. The exit code is the same on both
 platforms: 124 stalled, 137 out of memory, 3 crashed. A runner that's started directly has no limits.
+
+### A test runner's progress
+
+`test`, and any command with `limits`, can import `test_progress.py` (`scripts/runner/`), which says how to use it.
+`rz-workflow` puts it on `PYTHONPATH`, so the repository keeps no copy. A runner that goes on in another Python, such as a
+virtualenv's, has to pass `PYTHONPATH` on. Started without `rz-workflow`, a runner doesn't find it.
 
 ## Landing
 
@@ -143,15 +149,12 @@ the checks, sets the version and fast-forwards. One landing at a time in each re
 `templates/lane-prompt.md` holds what every lane is told. A repository adds its own steps in `lane.md`, under fixed
 headings: *About*, *Setting up the worktree*, *Read first*, *Review and plan*, *Build*, *Report*, *Commit*, *Before landing*, *After landing*, *Rules*. `rz-workflow lane start <ISSUE> --dir . --dry-run` prints the result.
 
-A test runner reports its progress through `test_progress.py`, which `rz-workflow init` adds to the repository, so it
-also runs without the plugin.
-
 ## Terminals
 
 Tabs open in Windows Terminal, or in Konsole with its "Enable the security sensitive parts of the DBus API" setting on.
 Anywhere else, the commands are printed for you to run. Both show each lane's state in its tab's colour, and the progress
 of its test runs: Konsole as a bar, Windows Terminal as a ring. To add a terminal, write a class in
-`scripts/rzworkflow/terminals.py`.
+`linux_terminal.py` or `windows_terminal.py`, in `scripts/rzworkflow/platforms/`.
 
 To start the coordinators, run `claude "/rz:coordinate <repo>"` in the folder above your repositories. It's the same in
 every shell, and needs no setup. That session becomes the Lane Coordinator, and the Task Coordinator opens in a new tab.
@@ -174,7 +177,9 @@ Python and Git. On Windows it runs in Git Bash, or in PowerShell without it.
 ## Working on the plugin
 
 Everything here serves a Windows setup and a Linux setup. Choose the solution that protects best against differences
-between them, and write separate code for one only when there's no other way.
+between them, and write separate code for one only when there's no other way. That code goes in
+`scripts/rzworkflow/platforms/`, the only place that asks which system it's on: each part there is written once for each,
+with the same names. A test checks both on either system.
 
 ```
 python -m unittest discover -s tests -t .

@@ -6,11 +6,10 @@ import subprocess
 import sys
 import unittest
 from contextlib import redirect_stderr
-from pathlib import Path
 from unittest import mock
 
 from tests.test_workflow import ROOT, Case, git
-from rzworkflow import Problem, commands, doctor, landing, repos, version
+from rzworkflow import Problem, commands, doctor, repos, version
 
 VERSION = {"file": "app.py", "pattern": r'^version = "(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)"$'}
 # Notes each run, and fails or moves the base when a file beside the repositories says so
@@ -341,8 +340,9 @@ class Version(Landings):
         self.assertEqual(state(), {"version": True})
         with open(self.main / "tools" / "version.py", "a") as file:
             file.write("# changed\n")
-        shutil.copy(ROOT / "templates" / "repo" / "test_progress.py", self.main / ".claude" / "workflow")
-        self.assertEqual(state(), {"version": True, "tools/version.py": False})
+        shutil.copy(ROOT / "scripts" / "runner" / "test_progress.py", self.main / ".claude" / "workflow")
+        self.assertEqual(state(), {"version": True, "tools/version.py": False,
+                                   ".claude/workflow/test_progress.py": None})      # only a note: it does no harm
 
 
 if __name__ == "__main__":

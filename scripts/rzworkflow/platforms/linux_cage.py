@@ -9,8 +9,8 @@ import sys
 import time
 import uuid
 
-from .limits import Cage
-from .processes import running
+from ..processes import running
+from .cage import Cage
 
 
 class Tree(Cage):

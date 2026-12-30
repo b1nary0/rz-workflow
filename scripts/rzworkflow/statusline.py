@@ -5,13 +5,11 @@ scripts/statusline.py in ~/.config/rz-workflow, because the plugin's own folder 
 """
 from __future__ import annotations
 
-import os
-import re
 import shlex
 import sys
 from pathlib import Path
 
-from . import PLUGIN_ROOT, Problem, settings
+from . import PLUGIN_ROOT, Problem, platforms, settings
 
 SOURCE = PLUGIN_ROOT / "scripts" / "statusline.py"
 
@@ -30,17 +28,7 @@ def claude_settings() -> Path:
 
 
 def command() -> str:
-    words = [sys.executable, str(script())]
-    if os.name == "nt":
-        # Claude Code runs this in Git Bash, or in PowerShell without it. Git Bash drops backslashes.
-        words = [word.replace("\\", "/") for word in words]
-        python, copy = (bool(re.search(r"[^\w:/.~-]", word)) for word in words)     # which need quotes
-        if python:
-            # PowerShell takes a line that starts with a quoted path as text. This form runs in both, but starts slower.
-            quoted = " ".join("'" + word.replace("'", "''") + "'" for word in words)
-            return f'powershell -NoProfile -Command "& {quoted}"'
-        return f'{words[0]} "{words[1]}"' if copy else " ".join(words)
-    return shlex.join(words)
+    return platforms.part("system").status_line([sys.executable, str(script())])
 
 
 def read(path: Path) -> str:
