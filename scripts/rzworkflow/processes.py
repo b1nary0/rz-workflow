@@ -1,9 +1,11 @@
-"""The processes on this machine, for the lane watch: who started whom, their names and their command lines.
+"""The processes on this machine: who started whom, their names and their command lines, for the lane watch, and whether
+this command's Claude is still there, for a command that waits.
 
-Only reading the list is written twice, in platforms/. Process IDs are strings.
+Only reading them is written twice, in platforms/. Process IDs are strings.
 """
 from __future__ import annotations
 
+import os
 from typing import NamedTuple
 
 from . import platforms
@@ -47,3 +49,15 @@ def running() -> Processes:
         found.children.setdefault(parent, []).append(pid)
         found.names[pid], found.commands[pid] = name, command
     return found
+
+
+def own_claude():
+    """The Claude session that started this command (its has_ended() says when it's gone), or None outside one.
+
+    Claude names itself in CLAUDE_PID. The parents of this process don't lead to it on Windows: Git Bash's own process
+    has ended by then.
+    """
+    try:
+        return platforms.part("processes").Watched(int(os.environ.get("CLAUDE_PID", "")))
+    except (ValueError, OSError):
+        return None

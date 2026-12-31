@@ -62,18 +62,21 @@ def parser() -> argparse.ArgumentParser:
     top.add_argument("--version", action="version", version=plugin_version())
     subparsers = top.add_subparsers(dest="command", required=True, metavar="command")
 
-    def add(name, text, repo=False):
+    def add(name, text, repo=False, owner=False):
         p = subparsers.add_parser(name, help=text, description=text)
         if repo:
             p.add_argument("--repo", help="a folder name or Linear team (default: the repository you're in)")
+        if owner:
+            p.add_argument("--owner", metavar="ID", help="who opens the app, for a command that takes turns: `stop` with the "
+                                                         "same ID closes it (default: the worktree you're in)")
         return p
 
     add("doctor", "show what's set up and what isn't", repo=True)
     for name in commands.STANDARD:
-        add(name, f"the repository's own {name} command; what follows goes to it", repo=True)
-    add("do", "another command the repository names; without a name, list them", repo=True).add_argument("name", nargs="?")
+        add(name, f"the repository's own {name} command; what follows goes to it", repo=True, owner=True)
+    add("do", "another command the repository names; without a name, list them", repo=True, owner=True).add_argument("name", nargs="?")
     add("version", "the repository's version: read, sync (version --help)", repo=True)
-    p = add("stop", "close an app that a repository's command left open", repo=True)
+    p = add("stop", "close the app that your command left open, or clean up after it", repo=True, owner=True)
     p.add_argument("name", nargs="?", default="run", help="the command that opened it (default: run)")
     p = add("coordinate", "open a coordinator for a repository in a new tab")
     p.add_argument("name", metavar="repo", help="a folder name or Linear team, or 'list'")
@@ -112,7 +115,7 @@ def split(arguments) -> tuple:
     if not arguments or arguments[0] not in (*commands.STANDARD, "do", "version"):
         return arguments, []
     ours = 1
-    if arguments[ours:ours + 1] == ["--repo"]:
+    while arguments[ours:ours + 1] == ["--repo"] or arguments[ours:ours + 1] == ["--owner"] and arguments[0] != "version":
         ours += 2
     if arguments[0] == "do" or arguments[ours:ours + 1] in (["-h"], ["--help"]):
         ours += 1
@@ -123,13 +126,13 @@ def run(arguments) -> int:
     ours, extra = split(arguments)
     args, start = parser().parse_args(ours), Path.cwd()
     if args.command in commands.STANDARD:
-        return commands.main(args.command, args.repo, extra, start)
+        return commands.main(args.command, args.repo, extra, start, args.owner)
     if args.command == "do":
-        return commands.main(args.name, args.repo, extra, start) if args.name else commands.show(args.repo, start)
+        return commands.main(args.name, args.repo, extra, start, args.owner) if args.name else commands.show(args.repo, start)
     if args.command == "version":
         return version.main(extra, commands.here(args.repo, start)[1], "rz-workflow version")
     if args.command == "stop":
-        return commands.stop(args.name, args.repo, start)
+        return commands.stop(args.name, args.repo, start, args.owner)
     if args.command == "doctor":
         return doctor.main(args.repo, start)
     if args.command == "coordinate":

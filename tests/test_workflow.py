@@ -39,6 +39,7 @@ class Case(unittest.TestCase):
                                                 "CLAUDE_CONFIG_DIR": str(self.tmp / "claude")}))
         os.environ.pop("RZ_WORKFLOW_DEV", None)
         os.environ.pop("CLAUDECODE", None)
+        os.environ.pop("LANE_TAB", None)
         os.environ.pop("WT_SESSION", None)      # or a test could redraw the tab the tests run in
 
     def patch(self, patcher):

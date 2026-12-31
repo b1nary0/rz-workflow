@@ -87,15 +87,40 @@ arguments. `rz-workflow do <name>` starts any other name, and `rz-workflow do` l
   that runs `rz-workflow`. Put what differs inside that script. Only if that's impossible, make `command` an object with
   a list for `windows` and one for `linux`.
 - **`none`** says why there's nothing to do, and succeeds.
-- **`exclusive`** makes worktrees take turns on one machine. A second one is refused, and told which worktree has it.
+- **`exclusive`** makes worktrees take turns on one machine. A second one is refused, and told which worktree has it. To
+  make it wait instead, or to share one turn between commands, see below.
 - **`running`** is for a command that returns while its app stays open. It exits 0 and prints one line that names the
   session, always the same for that session (its process ID, say), or prints nothing to stderr and exits 1 when the app
-  is closed.
-- **`stop`** closes the app. `rz-workflow stop` only uses it for a session that the same worktree started.
+  is closed. If the line names the session's worktree by its whole path, that worktree can still close an app whose command
+  was stopped while it opened. If it can tell that no command opened the app, the line ends with `opened by hand`.
+- **`stop`** closes the app and puts back what it left. `rz-workflow stop` runs it for the owner's own session only, also
+  when that has closed already. `RZ_WORKFLOW_APP` says which: `open` or `closed`. When it's `closed`, somebody else's app may
+  be open by now, so leave that alone, only put things back, and succeed.
 - **`skill`** names the repository's own skill for driving the app once it's open.
 - **`limits`** ends a test run that hangs or uses too much memory (below).
 
+**Error messages:** only say "close it" about an app that the reader opened. Otherwise say who has it, and to wait.
+
+**Who owns an open app:** the worktree that opened it. If several sessions use one worktree, give each its own ID right after
+the command: `rz-workflow run --owner ABC-12`, then `rz-workflow stop --owner ABC-12`, from any worktree.
+
 `rz-workflow doctor` checks that each command can start, and notes one that covers a single platform.
+
+### Waiting in line
+
+```json
+"run": {"command": ["tools/app.py", "open"], "exclusive": {"turn": "app", "wait": true}, "running": ["tools/app.py", "running"]},
+"measure": {"command": ["tools/measure.py"], "exclusive": {"turn": "app", "wait": true}, "running": ["tools/app.py", "running"]}
+```
+
+- **`wait`** makes a command wait until its turn comes, in the order they asked, and then start by itself. It says its place
+  in the line and who has the app. Whoever stops waiting, crashes or loses its Claude session leaves the line.
+- **`turn`** is shared by the commands that name it: only one of them runs at a time. Without it, a command has a turn of its
+  own. Commands that share one need the same `running`, or one couldn't see the app that another opened.
+- **An app opened by hand** holds the line up too, if `running` reports it. Nobody's app is closed for the one waiting. If it
+  depends on what's about to start, `running` finds that argument list in `RZ_WORKFLOW_STARTS`, as JSON.
+- **What the command starts** sees its turn's name in `RZ_WORKFLOW_TURN`. A tool that opens the app can refuse without it, so
+  that nothing gets past the line.
 
 ### Limits for a test run
 

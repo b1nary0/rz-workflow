@@ -13,7 +13,7 @@ NAMES = ("windows", "linux")
 NAME = "windows" if sys.platform == "win32" else "linux"
 PARTS = {
     "cage": ("cage",),              # ends a test run's processes, and caps their memory (cage.py)
-    "processes": ("listed",),       # every process on this machine (processes.py)
+    "processes": ("listed", "Watched"),     # every process on this machine, and when one ends (processes.py)
     "terminal": ("TERMINALS",),     # the terminals whose tabs can be opened (terminals.py)
     "system": ("own_variables", "command_line", "status_line", "become_claude"),
 }

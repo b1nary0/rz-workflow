@@ -2,6 +2,18 @@
 from __future__ import annotations
 
 import os
+import select
+
+
+class Watched:
+    """A process, for telling when it ends. Its file descriptor stays its own, also when another process gets its ID."""
+
+    def __init__(self, pid: int):
+        self.poll = select.poll()
+        self.poll.register(os.pidfd_open(pid), select.POLLIN)
+
+    def has_ended(self) -> bool:
+        return bool(self.poll.poll(0))
 
 
 def listed():

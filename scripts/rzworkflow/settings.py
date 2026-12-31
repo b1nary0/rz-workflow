@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import time
 from pathlib import Path
 
 from . import Problem
@@ -31,9 +32,19 @@ def claude_home() -> Path:
     return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 
 
+def patiently(action):
+    """Windows refuses to replace or remove a file at the moment another process reads it, so those are tried again."""
+    for _ in range(40):
+        try:
+            return action()
+        except PermissionError:
+            time.sleep(0.025)
+    return action()
+
+
 def read_json(path: Path) -> dict:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(patiently(lambda: path.read_text(encoding="utf-8")))
     except FileNotFoundError:
         return {}
     except ValueError:
@@ -49,7 +60,7 @@ def write_text(path: Path, text: str) -> None:
         f.write(text)
     if path.exists():
         os.chmod(tmp, path.stat().st_mode)
-    os.replace(tmp, path)
+    patiently(lambda: os.replace(tmp, path))
 
 
 def write_json(path: Path, data: dict) -> None:

@@ -11,6 +11,7 @@ from ctypes import POINTER, c_int, c_long, c_size_t, c_uint32, c_ushort, c_void_
 SNAPSHOT_PROCESSES = 2
 QUERY_LIMITED_INFORMATION = 0x1000
 COMMAND_LINE = 60       # PROCESSINFOCLASS
+SYNCHRONIZE = 0x100000
 LONGEST = 2 * 32768 + 64        # bytes: Windows' longest command line, and the UNICODE_STRING before it
 
 
@@ -38,6 +39,7 @@ KERNEL = library("kernel32", (
     ("Process32FirstW", c_int, c_void_p, POINTER(Entry)),
     ("Process32NextW", c_int, c_void_p, POINTER(Entry)),
     ("OpenProcess", c_void_p, c_uint32, c_int, c_uint32),
+    ("WaitForSingleObject", c_uint32, c_void_p, c_uint32),
     ("CloseHandle", c_int, c_void_p)))
 NT = library("ntdll", (
     ("NtQueryInformationProcess", c_long, c_void_p, c_int, c_void_p, c_uint32, c_void_p),))
@@ -55,6 +57,18 @@ def command_line(pid: int) -> str:
         return ctypes.wstring_at(text.buffer, text.length // 2) if text.length else ""
     finally:
         KERNEL.CloseHandle(process)
+
+
+class Watched:
+    """A process, for telling when it ends. The open handle keeps Windows from giving its ID to another one."""
+
+    def __init__(self, pid: int):
+        self.handle = KERNEL.OpenProcess(SYNCHRONIZE, False, pid)
+        if not self.handle:
+            raise ProcessLookupError(pid)
+
+    def has_ended(self) -> bool:
+        return KERNEL.WaitForSingleObject(self.handle, 0) == 0
 
 
 def listed():
